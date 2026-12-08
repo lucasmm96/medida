@@ -1,0 +1,66 @@
+name: Publish GitHub Wiki
+
+on:
+  push:
+    paths:
+      - "docs/wiki/**"
+      - ".github/workflows/publish-wiki.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-github-wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish docs/wiki to GitHub Wiki
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate Wiki token
+        env:
+          WIKI_PAT: ${{ secrets.WIKI_PAT }}
+        run: |
+          if [[ -z "${WIKI_PAT}" ]]; then
+            echo "::error::The WIKI_PAT repository secret is not configured."
+            exit 1
+          fi
+
+      - name: Clone and synchronize Wiki
+        env:
+          WIKI_PAT: ${{ secrets.WIKI_PAT }}
+          REPOSITORY: ${{ github.repository }}
+          SOURCE_DIR: ${{ github.workspace }}/docs/wiki
+          WIKI_DIR: ${{ runner.temp }}/medida-wiki
+        run: |
+          set -euo pipefail
+
+          if [[ ! -d "${SOURCE_DIR}" ]]; then
+            echo "::error::Source directory docs/wiki was not found."
+            exit 1
+          fi
+
+          git clone "https://x-access-token:${WIKI_PAT}@github.com/${REPOSITORY}.wiki.git" "${WIKI_DIR}"
+
+          # Mirror the source directory. Removed source files are removed from the Wiki.
+          rsync -a --delete "${SOURCE_DIR}/" "${WIKI_DIR}/"
+
+          git -C "${WIKI_DIR}" config user.name "github-actions[bot]"
+          git -C "${WIKI_DIR}" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "${WIKI_DIR}" add --all
+
+          if git -C "${WIKI_DIR}" diff --cached --quiet; then
+            echo "Wiki is already up to date; no commit is necessary."
+            exit 0
+          fi
+
+          git -C "${WIKI_DIR}" commit -m "docs: sync GitHub Wiki from ${GITHUB_SHA}"
+          git -C "${WIKI_DIR}" push origin HEAD
