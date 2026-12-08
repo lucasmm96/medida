@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Medida",
+    "slug": "medida",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/images/icon.png",
+    "scheme": "medida",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "io.github.lucasmm96.medida",
+      "adaptiveIcon": {
+        "backgroundColor": "#DCE8FF",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

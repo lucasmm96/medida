@@ -8,17 +8,20 @@ web-build/
 expo-env.d.ts
 
 # Native build output
-android/.gradle/
-android/app/build/
-android/build/
-ios/Pods/
-ios/build/
+# As pastas nativas são geradas por `npx expo prebuild` (Continuous Native
+# Generation) a partir de `app.json` e não são versionadas. `app.json` é a
+# fonte de verdade da configuração nativa.
+/android
+/ios
 *.keystore
 *.jks
 *.p8
 *.p12
 *.mobileprovision
 *.provisionprofile
+
+# TypeScript
+*.tsbuildinfo
 
 # Environment and secrets
 .env
