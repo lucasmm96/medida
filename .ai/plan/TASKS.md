@@ -15,15 +15,15 @@ No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência 
 
 ## Fase 0 — Preparação técnica
 
-- [ ] **SETUP-001** Verificar versões e matriz oficial Expo/React Native/React/Node.
-- [ ] **SETUP-002** Validar compatibilidade de Expo Router, Paper, AsyncStorage, Localization, Clipboard e testes.
-- [ ] **SETUP-003** Resolver pendências técnicas que bloqueiem a criação do projeto.
-- [ ] **SETUP-004** Criar projeto Expo com TypeScript e identificador aprovado.
-- [ ] **SETUP-005** Configurar lint, TypeScript e testes.
-- [ ] **SETUP-006** Confirmar Android API 24 e orientação retrato/paisagem.
-- [ ] **SETUP-007** Inspecionar manifesto, permissões e dependências.
-- [ ] **SETUP-008** Gerar e executar build Android inicial.
-- [ ] **SETUP-009** Atualizar documentação com versões e comandos efetivos.
+- [x] **SETUP-001** Verificar versões e matriz oficial Expo/React Native/React/Node. — `DONE` (ver `.ai/specs/TECHNICAL.md` §13)
+- [x] **SETUP-002** Validar compatibilidade de Expo Router, Paper, AsyncStorage, Localization, Clipboard e testes. — `DONE` (Paper validado por teste; demais por versões empacotadas no SDK)
+- [x] **SETUP-003** Resolver pendências técnicas que bloqueiem a criação do projeto. — `DONE` (P-001 e P-002 resolvidas)
+- [x] **SETUP-004** Criar projeto Expo com TypeScript e identificador aprovado. — `DONE`
+- [x] **SETUP-005** Configurar lint, TypeScript e testes. — `DONE` (executados sem erros)
+- [x] **SETUP-006** Confirmar Android API 24 e orientação retrato/paisagem. — `DONE` (`minSdk` 24; `screenOrientation` `unspecified`)
+- [x] **SETUP-007** Inspecionar manifesto, permissões e dependências. — `DONE` (5 permissões herdadas do template Expo; ver pendência P-015)
+- [ ] **SETUP-008** Gerar e executar build Android inicial. — `BLOCKED`: falha por limite `MAX_PATH` do Windows ao compilar C++ do `react-native-reanimated`. **O build Android NÃO foi validado.** Decisão de correção pendente (P-014).
+- [x] **SETUP-009** Atualizar documentação com versões e comandos efetivos. — `DONE`
 
 ## Fase 1 — Motor de conversão
 
@@ -86,6 +86,55 @@ No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência 
 - [ ] **REL-006** Preparar política de privacidade e Data Safety.
 - [ ] **REL-007** Preparar ícone, screenshots e materiais da loja.
 - [ ] **REL-008** Executar checklist final de publicação.
+
+## Ponto de interrupção — 2026-12-08
+
+**O desenvolvimento local está temporariamente PAUSADO** para migração do ambiente de trabalho local (Windows) para o **Coder (Docker)**. Nenhuma funcionalidade nova deve ser iniciada antes da conclusão da migração. A configuração do Coder será tratada em etapa separada.
+
+### Última etapa concluída
+
+Fase 0 — Preparação e validação técnica, parcialmente. Concluídas `SETUP-001` a `SETUP-007` e `SETUP-009`. `SETUP-008` (build Android) está `BLOCKED`.
+
+### O que está implementado
+
+Apenas o esqueleto do projeto. Não há nenhuma funcionalidade de produto:
+
+- projeto Expo SDK 58 com TypeScript em modo `strict`;
+- navegação por Expo Router com rota principal (`app/index.tsx`) e layout raiz;
+- tela provisória de placeholder, sem comportamento de conversão;
+- configuração de qualidade: ESLint, Jest e verificação de tipos;
+- dois testes de infraestrutura (esqueleto e compatibilidade do React Native Paper).
+
+### O que NÃO está implementado
+
+- Fase 1 — catálogo de unidades e motor de conversão (nada iniciado);
+- Fase 2 — interface principal de conversão (nada iniciado);
+- Fase 3 — tela de configurações, tema e idioma (nada iniciado);
+- rota de configurações (`app/settings.tsx`) não existe;
+- `react-native-paper` está instalado e validado por teste, mas **não integrado** à aplicação.
+
+### Verificações executadas e resultados reais
+
+| Comando | Resultado |
+|---|---|
+| `npm install` | concluído; 1350 pacotes |
+| `npx tsc --noEmit` | sem erros |
+| `npx eslint .` | sem erros |
+| `npx jest` | 2 suítes, 2 testes, todos passando |
+| `npx expo install --check` | dependências alinhadas ao SDK |
+| `npx expo prebuild --platform android` | concluído; `android/` gerada |
+| `./gradlew assembleDebug` | **FALHOU** em 14m53s — build Android **não validado** |
+
+### Problemas conhecidos
+
+1. **Build Android falha no Windows (bloqueador).** `MAX_PATH` de 260 caracteres: o CMake espelha o caminho absoluto do projeto duas vezes e o objeto mais profundo do `react-native-reanimated` chega a ~266 caracteres. O ninja 1.10.2 (do CMake 3.22.1 do SDK Android) não é *long-path aware*, mesmo com `LongPathsEnabled=1`. Decisão de correção pendente em P-014.
+2. **Permissões herdadas do template Expo** no manifesto (`INTERNET`, `SYSTEM_ALERT_WINDOW`, `VIBRATE`, `READ`/`WRITE_EXTERNAL_STORAGE`). Não vêm do nosso código. `SYSTEM_ALERT_WINDOW` é sensível na Google Play. Ver P-015.
+3. **`userInterfaceStyle` inoperante** sem `expo-system-ui`, que ainda não foi instalado (pertence à Fase 3). Ver P-016.
+4. **Ícones são placeholders** do template Expo; o ícone definitivo depende de D-029 (Fase 5).
+
+### Próximo passo previsto no plano
+
+Retomar a Fase 0 concluindo `SETUP-008`: decidir a correção do bloqueador de `MAX_PATH` (P-014), executar o build Android com sucesso e registrar a evidência. Só depois iniciar a Fase 1 (catálogo e motor de conversão).
 
 ## Regras de atualização
 

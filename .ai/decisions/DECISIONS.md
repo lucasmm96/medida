@@ -39,17 +39,28 @@ Este arquivo registra decisões aprovadas pelo responsável pelo produto. Sugest
 | D-031 | Colagem | Interpretar conforme idioma/localidade ativa; não adivinhar outra localidade |
 | D-032 | Zeros à esquerda | Manter durante digitação; normalizar ao perder foco |
 
+## Decisões técnicas aprovadas
+
+Aprovadas pelo responsável pelo produto em 2026-12-08, durante a Fase 0. As versões foram verificadas no registro npm, no `bundledNativeModules.json` do `expo@58.1.1` e no código efetivamente instalado — não foram presumidas.
+
+| ID | Tema | Decisão |
+|---|---|---|
+| T-001 | SDK | Expo SDK 58 (`expo@~58.1.1`), com React Native 0.88.1 e React 19.3.0 |
+| T-002 | Linguagem | TypeScript `~6.0.3` em modo `strict` (o npm tem 7.0.2; o template do SDK 58 fixa 6.0.3) |
+| T-003 | Navegação | Expo Router `~58.0.34` |
+| T-004 | Componentes | React Native Paper `5.15.5` (estável mais recente), adotado com validação empírica sob React Native 0.88 / React 19.3 |
+| T-005 | Preferências | AsyncStorage `2.2.0`, versão empacotada pelo SDK 58; instalação prevista para a Fase 3 |
+| T-006 | Testes | Jest 30 + `jest-expo` + React Native Testing Library 14 |
+| T-007 | Validação de build | Validar o build Android localmente, com o Android SDK da máquina |
+
+Decisões de implementação tomadas durante a Fase 0 e registradas em `.ai/specs/TECHNICAL.md` §13.5 (reversíveis, sujeitas a revisão): adoção de Continuous Native Generation, omissão do suporte a web e desativação do React Compiler experimental.
+
 ## Propostas técnicas ainda não ratificadas
 
 Estas propostas não devem ser tratadas como requisitos irrevogáveis:
-- Expo + React Native + TypeScript.
-- Expo Router.
-- React Native Paper / Material Design 3.
-- `useReducer` para estado temporário.
-- AsyncStorage para as duas preferências.
-- Expo Localization e `Intl`.
-- Expo Clipboard.
-- Jest, jest-expo e React Native Testing Library.
+- `useReducer` para o estado temporário da conversão (Fase 1/2).
+- Expo Localization e APIs `Intl` (Fase 3).
+- Expo Clipboard (Fase 2).
 
 A adoção depende da validação de compatibilidade, documentação e necessidade real.
 
@@ -57,8 +68,12 @@ A adoção depende da validação de compatibilidade, documentação e necessida
 
 | ID | Assunto | Próxima ação |
 |---|---|---|
-| P-001 | Versões de Expo, React Native, React e Node | Verificar matriz oficial atual antes do setup |
-| P-002 | Compatibilidade React Native Paper | Validar com a versão RN escolhida |
+| ~~P-001~~ | Versões de Expo, React Native, React e Node | **Resolvida** em 2026-12-08 (T-001) |
+| ~~P-002~~ | Compatibilidade React Native Paper | **Resolvida** em 2026-12-08 (T-004): validada por teste sob RN 0.88 / React 19.3 |
+| P-013 | Versão de JDK para o build Android | Definir JDK 17 ou aceitar o JBR 25 do Android Studio, conforme o desfecho de P-014 |
+| P-014 | **Bloqueador:** build Android falha por `MAX_PATH` do Windows | Escolher a correção: caminho curto para o repositório, exclusão de `reanimated`/`worklets` do autolinking, ou outra. Impede concluir SETUP-008 |
+| P-015 | Permissões desnecessárias no manifesto (`SYSTEM_ALERT_WINDOW`, `INTERNET`, `VIBRATE`, `READ`/`WRITE_EXTERNAL_STORAGE`) | Decidir se devem ser removidas via `android.blockedPermissions`; auditar na Fase 4 (QA-005) |
+| P-016 | `userInterfaceStyle` sem efeito sem `expo-system-ui` | Instalar `expo-system-ui` ao implementar tema (Fase 3, SET-002) |
 | P-003 | Parsing de números localizados e colagem ambígua | Propor regra determinística e pedir aprovação |
 | P-004 | Limites máximos/mínimos de entrada | Definir por categoria com base técnica |
 | P-005 | Política exata de arredondamento nos empates | Especificar e testar |
