@@ -27,18 +27,18 @@ No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência 
 
 ## Fase 1 — Motor de conversão
 
-- [ ] **CORE-001** Modelar tipos de categoria e unidade.
-- [ ] **CORE-002** Implementar catálogo completo de unidades.
-- [ ] **CORE-003** Validar fatores e definições das unidades.
-- [ ] **CORE-004** Implementar conversões lineares com unidades-base.
-- [ ] **CORE-005** Implementar conversões de temperatura.
-- [ ] **CORE-006** Implementar validação de negativos e zero absoluto.
-- [ ] **CORE-007** Definir e implementar limites numéricos aprovados.
-- [ ] **CORE-008** Implementar parsing localizado e estados transitórios.
-- [ ] **CORE-009** Implementar formatação com 8 algarismos significativos.
-- [ ] **CORE-010** Implementar notação científica nos limites aprovados.
-- [ ] **CORE-011** Cobrir todas as 199 combinações intra-categoria.
-- [ ] **CORE-012** Testar ida e volta, extremos e precisão.
+- [x] **CORE-001** Modelar tipos de categoria e unidade. — `DONE` (`src/core/units/types.ts`: `LinearUnit` e `AffineUnit` com inclinação racional)
+- [x] **CORE-002** Implementar catálogo completo de unidades. — `DONE` (`src/core/units/catalog.ts`: 33 unidades, 6 categorias, pares padrão e nomes pt-BR/en)
+- [x] **CORE-003** Validar fatores e definições das unidades. — `DONE` (`__tests__/core/catalog-consistency.test.ts`: 25 relações independentes entre unidades; 22 exatas, 3 dentro de 1–2 ulp e corretas na apresentação. Ver `.ai/specs/TECHNICAL.md` §15.3)
+- [x] **CORE-004** Implementar conversões lineares com unidades-base. — `DONE` (`src/core/conversion/convert.ts`)
+- [x] **CORE-005** Implementar conversões de temperatura. — `DONE` (modelo afim racional; ordem das operações escolhida por medição contra aritmética exata — §15.2)
+- [x] **CORE-006** Implementar validação de negativos e zero absoluto. — `DONE` (`src/core/validation/validation.ts`; D-016 e PRODUCT.md §5.2)
+- [x] **CORE-007** Definir e implementar limites numéricos aprovados. — `DONE` (T-013: sem teto artificial; apenas limites físicos e de finitude)
+- [x] **CORE-008** Implementar parsing localizado e estados transitórios. — `DONE` (`src/core/number-format/parse.ts`; T-012 e D-032)
+- [x] **CORE-009** Implementar formatação com 8 algarismos significativos. — `DONE` (`src/core/number-format/format.ts`; D-014 e T-014)
+- [x] **CORE-010** Implementar notação científica nos limites aprovados. — `DONE` (T-016; D-015)
+- [x] **CORE-011** Cobrir todas as 199 combinações intra-categoria. — `DONE` (`__tests__/core/conversion-matrix.test.ts`: 199 pares enumerados, 1.375 conversões verificadas)
+- [x] **CORE-012** Testar ida e volta, extremos e precisão. — `DONE` (`catalog-consistency`, `conversion-*`, `format` e `validation`; tolerâncias por classe em `.ai/specs/TESTING.md` §10)
 
 ## Fase 2 — Interface principal
 
@@ -231,6 +231,66 @@ Inalterado em relação à seção histórica acima: apenas o esqueleto (`app/_l
 Iniciar a Fase 1 (catálogo e motor de conversão). A validação de runtime em dispositivo/emulador permanece pendente e não bloqueia o início da Fase 1, mas deve ser resolvida antes da Fase 4 (QA-007).
 
 **Para qualquer build Android a partir daqui, seguir o procedimento operacional de `.ai/specs/TECHNICAL.md` §14.11** — comandos por tipo de build, precauções de recurso e validação obrigatória do artefato. Não repetir as investigações já registradas ali.
+
+## Fase 1 — Motor de conversão: CONCLUÍDA — 2026-12-11
+
+Todas as tarefas `CORE-001` a `CORE-012` estão `DONE`. O motor foi implementado, testado e verificado; a interface principal (Fase 2) **não** foi iniciada.
+
+### Verificações executadas e resultados reais
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **11 suítes, 109 testes, todos passando** (1,4 s) |
+
+Nenhum build Android foi executado nesta fase: o motor é TypeScript puro e não altera configuração nativa. O último build validado continua sendo o de `.ai/specs/TECHNICAL.md` §14.7.1.
+
+### O que está implementado
+
+`src/core/` (1.089 linhas), sem nenhuma importação de React, React Native, Expo ou UI — todos os imports são relativos:
+
+- `locale.ts` — `LocaleId` e separadores por idioma;
+- `units/types.ts`, `units/catalog.ts` — as 33 unidades aprovadas, com identificador, símbolo, nome pt-BR/en, fatores, pares padrão e buscas;
+- `conversion/convert.ts` — conversões lineares e de temperatura, com unidade para ela mesma devolvendo o valor inalterado;
+- `conversion/convert-input.ts` — `convertInput`: texto digitado → resultado;
+- `validation/validation.ts` — negativos, zero absoluto e finitude;
+- `number-format/parse.ts`, `number-format/format.ts` — parsing estrito, normalização ao perder foco, 8 algarismos significativos e notação científica;
+- `index.ts` — API pública.
+
+Nove suítes de teste em `__tests__/core/`, descritas em `.ai/specs/TECHNICAL.md` §15.6.
+
+### O que NÃO está implementado
+
+- Fase 2 — interface principal (nada iniciado). `app/index.tsx` continua sendo a tela provisória da Fase 0.
+- Fase 3 — configurações, tema e idioma (nada iniciado).
+- `app/settings.tsx` não existe; `react-native-paper` continua instalado e não integrado.
+- Nenhuma tela, componente, hook ou estado de conversão foi criado.
+
+### Critérios de conclusão do Prompt 01
+
+| Critério | Situação |
+|---|---|
+| Todas as categorias e unidades implementadas | Atendido — 6 categorias, 33 unidades, conferidas contra PRODUCT.md §3 |
+| Todas as 199 combinações testadas | Atendido — `conversion-matrix.test.ts` enumera os 199 pares e verifica 1.375 conversões |
+| Temperatura e zero absoluto validados | Atendido — pontos canônicos exatos e zero absoluto em 0 K = −273,15 °C = −459,67 °F |
+| Parsing, formatação e limites testados | Atendido — `parse.test.ts`, `format.test.ts`, `validation.test.ts` |
+| Sem `NaN`/infinito apresentado | Atendido — 5.572 conversões varridas nas duas localidades; todo resultado `ok` é finito e sem `NaN`/`Infinity` |
+| Motor independente de UI | Atendido — imports exclusivamente relativos, imposto por `no-restricted-imports` e verificado por execução |
+| Verificações executadas e aprovadas | Atendido — typecheck, lint e testes sem erro |
+
+### Pendências
+
+| ID | Assunto | Situação |
+|---|---|---|
+| P-006 | Valores das tolerâncias numéricas | **Aguarda ratificação.** A estratégia está implementada e documentada; os valores (`1e-12` relativa; piso `1e-9` em temperatura) foram propostos em 2026-12-11 |
+| P-008 | Fallback de idioma do sistema | **Aberta, não bloqueia.** O motor recebe a localidade por parâmetro; a resolução pertence à Fase 3 (SET-003) |
+| — | Cobertura dos glifos sobrescritos da notação científica | **Não verificada** — não há fontes, emulador ou dispositivo no container. Conferir em dispositivo antes da publicação |
+| — | Validação de runtime em dispositivo/emulador | **PENDENTE** — sem infraestrutura no container (§14.6); resolver antes de QA-007 |
+
+### Próximo passo
+
+Fase 2 — interface principal (`UI-001` a `UI-011`), que consumirá `src/core` por `convertInput`, `formatValueWithUnit`, `roundForDisplay` e `formatPlainNumber`. A inversão (D-017) deve usar o valor apresentado, disponível por `roundForDisplay`, e não o valor de precisão plena.
 
 ## Regras de atualização
 

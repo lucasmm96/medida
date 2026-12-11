@@ -138,3 +138,30 @@ Critérios mínimos:
 - Documentação atualizada para refletir o código real.
 
 Os comandos efetivos devem ser descobertos no projeto e registrados. Não alegar que um critério foi atendido se não foi verificado.
+
+## 10. Tolerâncias numéricas efetivas
+
+Definidas em `__tests__/core/tolerance.ts` e aplicadas por **classe de conversão**, conforme §3.4. Os valores foram propostos em 2026-12-11 e aguardam ratificação (P-006); a estratégia é a de PRODUCT.md §6.
+
+| Classe | Tolerância | Justificativa |
+|---|---|---|
+| Linear | relativa `1e-12` | duas passagens pela unidade-base; o erro é proporcional ao valor |
+| Temperatura | relativa `1e-12` com piso absoluto `1e-9` | cancelamento catastrófico perto do zero em °F, com intermediário em ~273 K |
+
+O piso absoluto da temperatura foi **medido**: `1e-6 °F` convertido para °C e de volta difere do original em ~9,6e-15 absolutos, o que reprovaria uma tolerância puramente relativa de `1e-12` (erro relativo ~9,6e-9).
+
+Pontos canônicos são verificados com igualdade **exata**, e não por tolerância: `0 °C = 32 °F`, `100 °C = 212 °F`, `−40 °C = −40 °F`, `37 °C = 98,6 °F`, `0 K = −273,15 °C = −459,67 °F` e as conversões de 1 unidade para a unidade-base com fator decimal exato. Quando a igualdade exata não vale — `36,6 °C` produz `97,88000000000004` em vez de `97,88` — o teste verifica a tolerância **e** registra que a diferença existe, para que ela não seja mascarada.
+
+## 11. Comandos efetivos e estado da Fase 1
+
+Comandos reais do projeto, executados em 2026-12-11 sobre o motor implementado:
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | 11 suítes, 109 testes, todos passando |
+
+A independência do motor em relação à interface (§3.1 e critério "Motor independente de UI") é imposta por lint, não por convenção: `no-restricted-imports` com escopo em `src/core/**/*.ts` proíbe React, React Native, React DOM, Expo e os pacotes de UI. A regra foi verificada por execução — um import de `react-native` em `src/core` produz erro.
+
+Ainda **não** verificado nesta fase, e que não deve ser declarado como atendido: execução em dispositivo ou emulador (§7), build Android de produção e AAB (§9), e a cobertura dos glifos sobrescritos da notação científica pela fonte do Android.

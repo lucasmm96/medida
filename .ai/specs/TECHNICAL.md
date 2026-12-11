@@ -777,3 +777,127 @@ Medir exige um build frio de uma ABI — o que significa `expo prebuild` ou remo
 
 Enquanto isso, a restrição de ABI é justificável pelos ganhos **medidos** de tamanho de APK e tempo de instalação/transferência via `adb` — não por uma promessa de economia de memória.
 
+## 15. Motor de conversão — Fase 1
+
+Esta seção registra o que foi **implementado e verificado**, não intenções. Data de referência: 2026-12-11.
+
+### 15.1 Estrutura criada
+
+```text
+src/core/
+  index.ts                    API pública do motor
+  locale.ts                   LocaleId ('pt-BR' | 'en') e separadores de cada idioma
+  units/
+    types.ts                  CategoryId, Unit (LinearUnit | AffineUnit), Category
+    catalog.ts                as 33 unidades, fatores, pares padrão, buscas
+  conversion/
+    convert.ts                toBase, fromBase, convert
+    convert-input.ts          convertInput: texto digitado → resultado
+  validation/
+    validation.ts             sinal, zero absoluto, finitude
+  number-format/
+    parse.ts                  parseNumber, normalizeInputText
+    format.ts                 roundForDisplay, formatNumber, formatPlainNumber,
+                              formatValueWithUnit, usesScientificNotation
+__tests__/core/               nove suítes (ver §15.6)
+```
+
+1.089 linhas em `src/core`. Nenhum arquivo de `src/core` importa React, React Native, Expo ou UI: **todos os imports são relativos**. A restrição é imposta por `no-restricted-imports` no `eslint.config.js`, com escopo em `src/core/**/*.ts`.
+
+### 15.2 Modelo de domínio
+
+- Categoria contém uma lista **ordenada** de unidades e o par padrão (PRODUCT.md §3 e §4).
+- Unidades lineares: `base = value × factorToBase`.
+- Temperatura: transformação afim com **inclinação racional**, não um `scale` já dividido:
+
+```text
+base  = ((value − referenceValue) × scaleNumerator) / scaleDenominator + referenceBase
+value = ((base − referenceBase) × scaleDenominator) / scaleNumerator + referenceValue
+```
+
+Unidades-base: metro, quilograma, kelvin, litro, metro por segundo, metro quadrado.
+
+**Por que a inclinação é racional — medido.** Comparado contra aritmética racional exata (BigInt), em 2.001 entradas decimais de −460 °F a 940 °F:
+
+| Forma | Acerta o valor exato | Fica mais perto do exato |
+|---|---:|---:|
+| `((v − 32) × 5) / 9` | 969 | 242 |
+| `(v − 32) × (5 / 9)` | 943 | 97 |
+
+Em K → °F a diferença é maior: 866 contra 621. A multiplicação precisa vir antes da divisão. O mesmo cuidado é o motivo de o catálogo **não** derivar fatores por multiplicação — `12 * 0.0254` resulta em 0,30479999999999996 e `3 * 0.3048` em 0,9144000000000001, enquanto as definições exatas são 0,3048 e 0,9144. Onde a definição é uma dízima (km/h e nó), o fator é a divisão de inteiros exatos (`1000 / 3600`, `1852 / 3600`), verificada idêntica a `5 / 18` e `463 / 900`.
+
+### 15.3 Consistência do catálogo
+
+Os fatores são verificados por **relações independentes** entre unidades (12 polegadas por pé, 5.280 pés por milha, 128 onças fluidas por galão, 43.560 pés quadrados por acre, 100 hectares por quilômetro quadrado), não pela repetição dos literais declarados. Das 25 relações verificadas, 22 são exatas em `double`; três diferem em 1 a 2 ulp, por passarem duas vezes pela unidade-base:
+
+| Relação | Resultado | Esperado |
+|---|---|---|
+| 1 ft → in | 12.000000000000002 | 12 |
+| 1 g → mg | 1000.0000000000001 | 1000 |
+| 1 mph → km/h | 1.6093439999999999 | 1,609344 |
+
+As três **apresentam-se corretamente** com 8 algarismos significativos (`12`, `1.000`, `1,609344`), que é o comportamento exigido por PRODUCT.md §6: arredondar somente na apresentação.
+
+### 15.4 Precisão e tolerâncias (P-006)
+
+Implementado conforme PRODUCT.md §6 e TECHNICAL.md §5: `double` IEEE-754 em precisão plena, sem arredondamento de valores intermediários. `convert` percorre a unidade-base e arredonda no máximo duas vezes; o arredondamento de apresentação ocorre apenas em `formatNumber`, uma única vez, por `toExponential(7)` — que arredonda a expansão decimal exata do `double`, sem arredondamento duplo.
+
+Tolerâncias usadas nos testes (`__tests__/core/tolerance.ts`), **por classe de conversão**:
+
+| Classe | Tolerância | Motivo |
+|---|---|---|
+| Linear | relativa `1e-12` | o erro é proporcional ao valor |
+| Temperatura | relativa `1e-12` com piso absoluto `1e-9` | o intermediário em ~273 K causa cancelamento catastrófico perto do zero em °F |
+
+O piso absoluto é necessário e foi **medido**: `1e-6 °F` convertido para °C e de volta difere do original em ~9,6e-15 absolutos — irrelevante em valor absoluto, mas ~9,6e-9 em termos relativos, o que reprovaria uma tolerância puramente relativa de `1e-12`.
+
+> Os **valores** das tolerâncias foram propostos em 2026-12-11 e aguardam ratificação (P-006). A estratégia — `double`, sem arredondamento intermediário, tolerâncias por classe — é a já aprovada em PRODUCT.md §6.
+
+### 15.5 Parsing, formatação e limites
+
+Regras aprovadas em 2026-12-11 (T-012 a T-017):
+
+- **Estrito.** O separador de milhar só vale em posição de agrupamento (primeiro grupo de 1 a 3 dígitos, seguintes com exatamente 3). `1.23` é inválido em pt-BR; `1.234` é 1234 em pt-BR e 1,234 em en. A localidade ativa nunca é inferida do texto (D-031).
+- **Estados transitórios.** `-` isolado e separador decimal sem dígitos depois (`1,`) são `incomplete`: não geram resultado nem erro. Vazio é `empty`. Texto fora da gramática da localidade é `invalid`.
+- **Sinais aceitos.** Hífen ASCII e o sinal de menos tipográfico (U+2212), porque o controle `+/−` de temperatura (PRODUCT.md §5.2) pode inserir o segundo. O parser nunca aceita `+`.
+- **Notação científica na entrada é recusada** (T-017). Consequência: a inversão (D-017) não pode reusar o texto em notação científica; `formatPlainNumber` oferece a forma decimal equivalente, que o parser relê como o mesmo valor arredondado — invariante testada.
+- **Limites.** Sem teto artificial de magnitude (T-013). São recusados negativos fora de temperatura (D-016), temperatura abaixo do zero absoluto — comparado sem tolerância, pois o modelo afim devolve exatamente 0 K em −273,15 °C e −459,67 °F — e qualquer entrada ou resultado não finito.
+- **Zeros à esquerda.** Mantidos na digitação e normalizados ao perder foco (D-032), sem arredondar nem reagrupar. `,5` e `0.001` ficam inalterados: no primeiro a parte inteira é vazia e no segundo há agrupamento, casos em que remover zeros quebraria a forma.
+- **Notação científica na apresentação** (T-016): `1,2345679 × 10⁻⁷`. A escolha entre forma decimal e científica é feita sobre o valor **já arredondado**, o que faz `999999999999,9` ser apresentado como `1 × 10¹²`.
+
+### 15.6 Verificações executadas
+
+Executadas em 2026-12-11, sobre o estado descrito acima:
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **11 suítes, 109 testes, todos passando** (1,4 s) |
+
+Cobertura das nove suítes de `__tests__/core/`:
+
+| Suíte | Cobre |
+|---|---|
+| `catalog.test.ts` | categorias, as 33 unidades, símbolos, nomes, pares padrão, contagem de 199 combinações |
+| `catalog-consistency.test.ts` | as 25 relações de referência entre unidades (CORE-003) |
+| `conversion-linear.test.ts` | fatores exatos, inversos, zero, sinal, mesma unidade, erros |
+| `conversion-temperature.test.ts` | pontos canônicos, zero absoluto, 9 pares, ida e volta |
+| `conversion-matrix.test.ts` | **as 199 combinações**, com finitude e ida e volta |
+| `validation.test.ts` | negativos, zero absoluto, não finitos |
+| `parse.test.ts` | separadores, transitórios, colagem, zeros à esquerda, colagem ambígua |
+| `format.test.ts` | 8 algarismos, empates, limiares, extremos, mesma unidade |
+| `convert-input.test.ts` | fluxo completo, estados, mudança de idioma, ausência de `NaN`/infinito |
+
+O critério "sem `NaN` ou infinito apresentado" é verificado varrendo todas as unidades como origem e todos os pares da categoria, nas duas localidades, com 14 entradas — 5.572 conversões: todo resultado `ok` tem valor finito e texto sem `NaN` nem `Infinity`.
+
+A regra de lint que impõe a pureza do motor foi **verificada por execução**: um `import { View } from 'react-native'` inserido em `src/core/locale.ts` produziu erro de `no-restricted-imports`; o arquivo foi restaurado em seguida.
+
+### 15.7 Limitações e itens não verificados
+
+- **Sem validação em dispositivo ou emulador.** Não há emulador, system-image, `adb` com dispositivo conectado nem `/dev/kvm` no container (§14.6). Nada aqui foi observado em runtime Android.
+- **Cobertura dos glifos sobrescritos não verificada.** Não há arquivos de fonte no ambiente. Ver T-016.
+- **`Intl` não é usado.** `TECHNICAL.md` §2 lista `Intl` como proposta não ratificada e os testes rodam em Node, onde `Intl` sempre existe — um teste jamais detectaria ausência de ICU no Hermes. Parsing e formatação usam separadores explícitos por localidade, sem dependência externa.
+- **Nenhum build Android foi executado nesta fase.** O motor é TypeScript puro e não altera configuração nativa; o último build validado permanece o de §14.7.1.
+- **`convertInput` existe para a Fase 2.** A interface principal não foi implementada e continua fora do escopo desta fase.
+
