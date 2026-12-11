@@ -295,6 +295,8 @@ Os diretórios previstos em §4 (`src/core`, `src/features`, `src/hooks`, `src/t
 
 ### 13.6 Problemas conhecidos
 
+> Esta subseção descreve o ambiente **Windows**, registrado em 2026-12-08. O bloqueador do item 1 **deixou de existir** com a migração para o Linux: o build foi validado em 2026-12-11 (§14.7). Os itens 2, 3 e 4 seguem válidos; o item 2 foi ampliado por §14.8.
+
 1. **Build Android não validado (bloqueador).** `./gradlew assembleDebug` falhou em 14m53s ao compilar o C++ do `react-native-reanimated`:
    `ninja: error: mkdir(...CSS/interpolation/operations): No such file or directory`.
    Causa: `MAX_PATH` de 260 caracteres no Windows. O diretório do objeto tem 232 caracteres e o arquivo `.o` mais profundo ~266, porque o CMake espelha o caminho absoluto do projeto duas vezes. O ninja 1.10.2 (CMake 3.22.1 do SDK) não usa o prefixo `\\?\`, então `LongPathsEnabled=1` não resolve. Decisão de correção pendente (P-014).
@@ -316,3 +318,462 @@ Os diretórios previstos em §4 (`src/core`, `src/features`, `src/hooks`, `src/t
 | `newArchEnabled` / `hermesEnabled` | `true` / `true` |
 
 `minSdkVersion` 24 foi confirmado em `expo-modules-core/android/ExpoModulesCorePlugin.gradle:68` e em `expo-module-gradle-plugin/.../ProjectConfiguration.kt:84`, ambos com default `24`. Atende D-026 sem conflito.
+
+> No ambiente Linux (Coder), o build efetivo passou a usar `compileSdk` **37** e `build-tools` **37.0.0** (não 36). Ver §14.
+
+## 14. Ambiente Coder (Linux) — infraestrutura Android
+
+Esta seção registra o setup **realmente executado e verificado** no Workspace Coder, não intenções. Ambiente: Ubuntu 26.04.1 LTS (x86_64), container Docker sobre host WSL2, usuário `coder` (sem `sudo`).
+
+Datas de referência: §14.1 a §14.6, 2026-12-09 (instalação do ambiente). §14.7 a §14.11, 2026-12-11 (build validado, auditorias e procedimento operacional).
+
+> **Antes de executar qualquer build Android neste ambiente, leia §14.11.** É o procedimento operacional: comandos por tipo de build, como o AGP realmente compila o código nativo, o que preserva e o que destrói caches, e as precauções para não derrubar o Workspace.
+
+### 14.1 Ferramentas instaladas
+
+| Ferramenta | Versão | Caminho |
+|---|---|---|
+| Node.js | 26.15.0 (nvm) | `/home/coder/.nvm/nvm/versions/node/v26.15.0/bin` |
+| npm | 11.21.3 | idem |
+| JDK (Temurin, LTS) | 17.0.21.1+2 | `/home/coder/toolchains/jdk-17.0.21.1+2` |
+| Android cmdline-tools | build 17093898 | `$ANDROID_HOME/cmdline-tools/latest` |
+| platform-tools | 37.0.3 | `$ANDROID_HOME/platform-tools` |
+| platforms | `android-36`, `android-37.0` | `$ANDROID_HOME/platforms` |
+| build-tools | `36.0.0`, `37.0.0` | `$ANDROID_HOME/build-tools` |
+| NDK | 27.1.12297006 | `$ANDROID_HOME/ndk` |
+| CMake (do SDK) | **3.22.1** — o efetivamente usado no build; 3.30.5 também instalado | `$ANDROID_HOME/cmake/3.22.1` |
+| Ninja (do pacote CMake do SDK) | 1.10.2 (idêntico nos dois CMake instalados) | `$ANDROID_HOME/cmake/3.22.1/bin/ninja` |
+| Gradle (wrapper) | 9.4.1 | `android/gradlew` |
+| Android Gradle Plugin | 9.2.1 | via `@react-native/gradle-plugin` |
+| Kotlin | 2.2.10 | via AGP/KGP |
+
+Node 26.15.0 e npm 11.21.3 foram **mantidos** (decisão aprovada em 2026-12-09): o `engines` de `react-native@0.88.1` aceita `>= 26.0.0`, e o npm 11 lê o lockfile v3 sem problema. A versão 26.14.0 permanece instalada no nvm, mas não é a ativa.
+
+O CMake usado no build foi confirmado por evidência direta em `android/app/.cxx/Debug/<hash>/arm64-v8a/CMakeCache.txt`: `CMAKE_COMMAND:INTERNAL=/home/coder/Android/Sdk/cmake/3.22.1/bin/cmake`, `CMAKE_MAKE_PROGRAM:UNINITIALIZED=$ANDROID_HOME/cmake/3.22.1/bin/ninja`, `ANDROID_NDK:UNINITIALIZED=$ANDROID_HOME/ndk/27.1.12297006`. O CMake 3.30.5 está instalado, mas não foi o selecionado. Como o ninja é 1.10.2 em ambos, a versão do ninja não muda entre os dois.
+
+### 14.2 Variáveis de ambiente (persistentes)
+
+Bloco marcado `# >>> medida android toolchain >>>` no topo do `~/.bashrc`, **antes** do guard de shell não interativo, para valer tanto em terminais interativos quanto em shells de login não interativos (`bash -lc`):
+
+```
+JAVA_HOME=/home/coder/toolchains/jdk-17.0.21.1+2
+ANDROID_HOME=/home/coder/Android/Sdk
+ANDROID_SDK_ROOT=/home/coder/Android/Sdk
+PATH += $JAVA_HOME/bin : $ANDROID_HOME/cmdline-tools/latest/bin : $ANDROID_HOME/platform-tools
+```
+
+Evidência: `bash -lc 'java -version'` → `openjdk version "17.0.21.1"`; `bash -lc 'which sdkmanager'` → `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager`.
+
+### 14.3 Comandos de instalação (reprodutível, sem `sudo`)
+
+```bash
+# JDK 17 (Temurin LTS)
+curl -L -o /tmp/jdk.tgz "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse"
+mkdir -p ~/toolchains && tar -xzf /tmp/jdk.tgz -C ~/toolchains
+
+# cmdline-tools
+curl -L -o /tmp/clt.zip "https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip"
+mkdir -p ~/Android/Sdk/cmdline-tools/latest
+unzip -q /tmp/clt.zip -d /tmp/clt && cp -a /tmp/clt/cmdline-tools/. ~/Android/Sdk/cmdline-tools/latest/
+
+# componentes do SDK (licenças já aceitas por padrão nesta versão da CLI)
+sdkmanager --install "platform-tools" "platforms;android-36" "platforms;android-37.0" \
+  "build-tools;36.0.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.30.5"
+```
+
+Nota: o CMake **3.22.1** também está instalado e foi o efetivamente selecionado pelo build — ver §14.1 e §14.5. A origem da instalação do 3.22.1 não foi determinada.
+
+### 14.4 Comandos de validação
+
+```bash
+java -version                          # 17.0.21.1
+sdkmanager --list_installed            # componentes instalados
+cd android && ./gradlew --version      # Gradle 9.4.1 / Launcher JVM 17.0.21.1
+./gradlew help                         # imprime "[ExpoRootProject] Using the following versions"
+```
+
+### 14.5 Versões efetivas do build (`ExpoRootProject`)
+
+Saída real do Gradle (`./gradlew help`), reconfirmada em 2026-12-11:
+
+```
+[ExpoRootProject] Using the following versions:
+  - buildTools:  37.0.0
+  - minSdk:      24
+  - compileSdk:  37
+  - targetSdk:   36
+  - ndk:         27.1.12297006
+  - kotlin:      2.2.10
+  - ksp:         2.2.10-2.0.2
+```
+
+`compileSdk` **37** e `buildTools` **37.0.0** são, portanto, os valores efetivos no ambiente Linux — não 36, como no ambiente Windows (§13.7).
+
+O Gradle também emite, sem falhar, o aviso: `The Kotlin Gradle plugin used by this build is 2.2.10, but the version catalog declares 2.2.0. Using the plugin version.` O KGP efetivo é 2.2.10.
+
+Os defaults do plugin `expo-root-project` (`node_modules/expo-modules-autolinking/android/expo-gradle-plugin/.../ExpoRootProjectPlugin.kt:202-208`) são buildTools 37.0.0, compileSdk 37, targetSdk 36, minSdk 24, ndkVersion 27.1.12297006 — sobrescrevíveis pelo version catalog. O NDK efetivo (27.1.12297006) é o pin de `react-native@0.88.1`.
+
+### 14.6 Particularidades do Workspace Coder
+
+- Container Docker sobre host WSL2; ferramentas do Windows hospedeiro **não** estão acessíveis dentro do container.
+- Recursos: 7,6 GiB de memória, 12 vCPU, `/dev/shm` de 64 MB, ~924 GB de disco livre.
+- Emulador Android **não** é instalado no container; será executado no Windows hospedeiro.
+- Persistência: instalações ficam em `$HOME` (volume `/dev/sdc`, ext4). Sobrevivem a reinício do container, mas **não** a recriação do Workspace, que depende da imagem/template do Coder. Incorporar JDK/SDK à imagem do template é uma recomendação separada, ainda não implementada.
+
+### 14.7 Estado do build Android
+
+**Validado.** Duas execuções de `assembleDebug` em 2026-12-11, no diretório `android/`, com o ambiente de §14.2. A segunda é a autoritativa: foi feita depois das decisões T-008 a T-011 (permissões bloqueadas, `allowBackup=false` e dependências alinhadas ao SDK 58).
+
+#### 14.7.1 Execução final (autoritativa)
+
+Comando executado, com a intenção de limitar a concorrência e reduzir o pico de memória:
+
+```bash
+CMAKE_BUILD_PARALLEL_LEVEL=4 ./gradlew assembleDebug --max-workers=4 --console=plain
+```
+
+> **Correção posterior, 2026-12-11:** `CMAKE_BUILD_PARALLEL_LEVEL` **não tem efeito neste caminho**. O AGP invoca o `ninja` diretamente, sem `-j`, e essa variável só é lida pelo modo `cmake --build`. Ver §14.11.3. O comando fica preservado como registro do que foi realmente executado.
+
+```
+BUILD SUCCESSFUL in 9m 32s
+459 actionable tasks: 89 executed, 370 up-to-date
+```
+
+| Item | Valor |
+|---|---|
+| Código de saída | `0` |
+| Duração | 9m32s (573 s de tempo de parede medido) |
+| Tarefas | 459: 89 executadas, 370 já atualizadas |
+| Erros no log | nenhum |
+| APK | `android/app/build/outputs/apk/debug/app-debug.apk` |
+| Tamanho | 245.468.697 bytes (~234 MiB) |
+| SHA-256 | `6957d2e38f47824a773eb0cabd782ceab134b581d910d9363846483ba00b02fd` |
+| Conteúdo | 96 bibliotecas nativas, 20 `classes*.dex` |
+| ABIs | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` |
+| `applicationId` | `io.github.lucasmm96.medida` |
+| `versionCode` / `versionName` | 1 / `1.0.0` |
+| `compileSdkVersion` | **37** |
+| `targetSdkVersion` | **36** |
+| `minSdk` | **24** |
+| `allowBackup` | **`false`** |
+
+`compileSdk`, `targetSdk`, `minSdk` e `allowBackup` foram lidos do próprio APK (`aapt2 dump badging` e `aapt2 dump xmltree --file AndroidManifest.xml`), não do código-fonte. Integridade verificada com `unzip -t`: *No errors detected*.
+
+Avisos, nenhum deles erro: recursos obsoletos do Gradle 9 (incompatibilidade futura com o Gradle 10; relatório em `android/build/reports/problems/problems-report.html`) e `w: Detected multiple Kotlin daemon sessions`.
+
+**Recursos durante a execução** — memória amostrada a cada 5 s como soma de RSS dos processos do build (Gradle daemon, Kotlin daemon, `ninja`, `clang`, `ld.lld`), 113 amostras:
+
+| Métrica | Valor |
+|---|---|
+| Pico | **8.271 MB** (~8,1 GiB), no início da fase de compilação nativa |
+| Mediana | 4.143 MB |
+| Swap em uso ao final | **1.468 MB** |
+| Disco | 912 GB → 903 GB livres (**−9 GB**) |
+| Heap máximo do Gradle | `-Xmx2048m -XX:MaxMetaspaceSize=512m` (`android/gradle.properties`) |
+
+É soma de RSS, que conta páginas compartilhadas mais de uma vez: trata-se de limite superior, não de consumo exclusivo. O pico excede a RAM total da máquina (7.787 MB), o que confirma o uso de swap.
+
+**Limitação observada: a limitação de concorrência não conteve o pico.** `--max-workers=4` restringe a concorrência **entre tarefas** do Gradle, mas não a paralelização **interna** de cada invocação de Ninja/Clang. O pico desta execução (8.271 MB) ficou acima do pico da execução anterior (6.818 MB, §14.7.2), mesmo com o limite aplicado.
+
+A comparação não é direta: esta execução partiu de `node_modules` frio — o `npm ci` exigido pela validação havia apagado todos os caches nativos — e recompilou `react-native-reanimated`, `react-native-screens`, `expo-modules-core`, `react-native-gesture-handler` e o módulo `app` do zero, enquanto a anterior estava morna. Ainda assim, o efeito pretendido não se confirmou. A alternativa de restringir o conjunto de ABIs foi investigada e testada em seguida — ver §14.11.
+
+#### 14.7.2 Execução anterior (linha de base, mesma data)
+
+Antes das decisões T-008 a T-011, com as cinco permissões herdadas presentes e as dependências ainda desalinhadas:
+
+```bash
+./gradlew assembleDebug
+```
+
+```
+BUILD SUCCESSFUL in 8m 22s
+460 actionable tasks: 86 executed, 374 up-to-date
+```
+
+| Item | Valor |
+|---|---|
+| Código de saída | `0` |
+| Duração | 8m22s (503 s) |
+| APK | `android/app/build/outputs/apk/debug/app-debug.apk` |
+| Tamanho | 245.419.433 bytes |
+| SHA-256 | `c22b67053bcff3f31527ff3ee5367206e128c26be73dbbbb871f9bba7e503fd0` |
+| Pico de memória | 6.818 MB (mediana 3.811 MB) |
+
+Foi um build **morno**: 374 das 460 tarefas já estavam atualizadas. O APK desta execução foi substituído pela execução final e não existe mais em disco.
+
+#### 14.7.3 Limitações do resultado
+
+- valida apenas a variante **`debug`**; o build de **release**/produção (R8, minificação, AAB) **não** foi executado;
+- valida compilação e empacotamento, **não** a execução em dispositivo ou emulador — não há emulador, system-image, `adb` com dispositivo conectado nem `/dev/kvm` no container (§14.6);
+- a execução final foi **fria** em relação a `node_modules`, mas ainda assim reaproveitou caches do Gradle em `~/.gradle`.
+
+### 14.8 Permissões e backup — auditoria e estado final
+
+#### 14.8.1 O que a auditoria encontrou
+
+Auditoria executada em 2026-12-11 sobre o APK `debug` e sobre os relatórios de merge (`android/app/build/outputs/logs/manifest-merger-{debug,release}-report.txt`), que registram a origem de cada entrada. Encontrou **cinco permissões herdadas do template base do Expo**, desnecessárias para o Medida, presentes em **todas** as variantes:
+
+| Permissão | Origem | Necessidade para o Medida |
+|---|---|---|
+| `INTERNET` | template base do Expo | **Desnecessária** — D-005 exige operação offline |
+| `SYSTEM_ALERT_WINDOW` | template base do Expo | **Desnecessária e sensível** — desenhar sobre outros apps; permissão restrita na Google Play |
+| `VIBRATE` | template base do Expo | **Desnecessária** — nenhuma vibração no escopo aprovado |
+| `READ_EXTERNAL_STORAGE` (`maxSdkVersion` 32) | template base do Expo | **Desnecessária** — o app não lê arquivos |
+| `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion` 32) | template base do Expo | **Desnecessária** — o app não grava arquivos |
+
+As cinco vêm de `getAndroidManifestTemplate()` em `node_modules/@expo/config-plugins/build/plugins/withAndroidBaseMods.js`, que as marca explicitamente como opcionais: `<!-- OPTIONAL PERMISSIONS, REMOVE WHATEVER YOU DO NOT NEED -->`. Nenhuma é declarada pelo código do projeto, que não possui código nativo próprio (§13.5). `INTERNET`, `READ_EXTERNAL_STORAGE` e `WRITE_EXTERNAL_STORAGE` eram também reafirmadas pelo manifesto de `expo.modules.filesystem`.
+
+Além disso, `android:allowBackup` estava efetivamente em `true`: o template do Expo declara `false`, mas `@expo/config-plugins/build/android/AllowBackup.js:37` aplica `config.android?.allowBackup ?? true` e `app.json` não definia a chave. Os dados do app (futuramente as preferências de tema e idioma em AsyncStorage) ficavam elegíveis para backup automático e para extração via `adb backup`.
+
+#### 14.8.2 O que foi aplicado
+
+Conforme T-008, T-009 e T-010, a configuração foi feita **na fonte Expo** (`app.json`), não por edição de arquivos gerados:
+
+```json
+"android": {
+  "allowBackup": false,
+  "blockedPermissions": [
+    "android.permission.INTERNET",
+    "android.permission.SYSTEM_ALERT_WINDOW",
+    "android.permission.VIBRATE",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.WRITE_EXTERNAL_STORAGE"
+  ]
+}
+```
+
+`blockedPermissions` escreve `tools:node="remove"` no manifesto principal (`withBlockedPermissions` → `withAndroidManifest` → `ensureBlockedPermission`, que remove a entrada simples existente antes de inserir a marcada).
+
+#### 14.8.3 Permissões efetivas por variante (verificado)
+
+Lidas dos manifestos mesclados finais e confirmadas no APK `debug` com `aapt2 dump permissions`:
+
+| Permissão | `debug` | `release` |
+|---|:--:|:--:|
+| `INTERNET` | ausente | ausente |
+| `VIBRATE` | ausente | ausente |
+| `READ_EXTERNAL_STORAGE` | ausente | ausente |
+| `WRITE_EXTERNAL_STORAGE` | ausente | ausente |
+| `SYSTEM_ALERT_WINDOW` | **presente** | ausente |
+| `ACCESS_LOCAL_NETWORK` | presente | ausente |
+| `io.github.lucasmm96.medida.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | presente | presente |
+| `android:allowBackup` | `false` | `false` |
+
+O manifesto de **release** fica apenas com a permissão interna do AndroidX. Quatro das cinco permissões bloqueadas sumiram das duas variantes; `SYSTEM_ALERT_WINDOW` sobrevive em `debug` pelas razões de §14.8.4.
+
+#### 14.8.4 `SYSTEM_ALERT_WINDOW` na variante `debug`
+
+Permanece presente apenas em `debug` e `debugOptimized`. Rastreada por todos os estágios de merge: está em **todos** os estágios de `debug` e em **nenhum** de `release`.
+
+Duas fontes, ambas exclusivas de desenvolvimento:
+
+1. `app/src/debug/AndroidManifest.xml:4` e `app/src/debugOptimized/AndroidManifest.xml:4` — gerados pelo `expo prebuild` a partir do template bare do Expo. Declaram a permissão **sem** marcador de remoção e pertencem ao *source set* do buildType, cuja prioridade de merge é maior que a do `main`.
+2. `node_modules/react-native/ReactAndroid/src/debug/AndroidManifest.xml:8` — o próprio React Native, com o comentário *"used only by Gradle to configure debug-only capabilities for React Native Apps"*. O relatório do merger registra esta ocorrência como **`REJECTED`** pelo `tools:node="remove"`.
+
+`blockedPermissions` grava a remoção **apenas no manifesto principal**, que não alcança a declaração independente do source set de debug. *Qual das duas fontes é a ocorrência sobrevivente é inferência a partir do `REJECTED` da AAR do React Native — o blame report do estágio intermediário aponta para `main:4`.*
+
+**A permissão é usada pelo React Native:** `DebugOverlayController.kt:63,82` chama `Settings.canDrawOverlays(context)`, exatamente a capacidade de `SYSTEM_ALERT_WINDOW`, para desenhar o overlay de erro de desenvolvimento. Por ser exclusiva de desenvolvimento e ter uso legítimo pelo React Native, **não foi removida à força** (T-009) e nenhum arquivo gerado foi editado manualmente.
+
+#### 14.8.5 Outros itens do manifesto inspecionados
+
+- `<queries>` com intent `VIEW` + `BROWSABLE` + `https`: **não é permissão**. É exigido pela API `Linking`/Expo Router para consultar navegadores; inócuo para a operação offline.
+- `android:enableOnBackInvokedCallback="false"`: coerente com `predictiveBackGestureEnabled: false` em `app.json`.
+- `expo.modules.updates.ENABLED=false`: `expo-updates` não é dependência e não está instalado em `node_modules`. Nenhum mecanismo de atualização por rede está ativo.
+- `screenOrientation="unspecified"` na `MainActivity`: atende D-027 (retrato prioritário, paisagem permitida).
+
+### 14.9 Alinhamento de dependências ao SDK 58
+
+`npx expo install --check`, executado em 2026-12-11, acusou cinco pacotes abaixo da versão esperada pelo SDK 58 instalado. São atualizações de patch publicadas depois do setup de 2026-12-08, quando a verificação apontava alinhamento total.
+
+Resolvido conforme T-011, com `npx expo install` e apenas os cinco pacotes aprovados:
+
+| Pacote | Antes | Depois |
+|---|---|---|
+| `expo` | 58.1.1 | **58.1.2** |
+| `expo-router` | 58.0.34 | **58.0.35** |
+| `expo-status-bar` | 58.0.5 | **58.0.6** |
+| `react-native` | 0.88.1 | **0.88.2** |
+| `react-native-screens` | 4.30.1 | **4.31.0** |
+
+Nenhum outro pacote foi atualizado. `npx expo install --check` passa a responder *"Dependencies are up to date"*, e `npm ci` instala a partir do lockfile atualizado sem divergência. O build `debug` de §14.7.1 foi produzido com estas versões.
+
+Efeito colateral do mecanismo oficial: `npx expo install` acrescentou `"expo-status-bar"` ao array `plugins` do `app.json`. Verificou-se que o plugin é **inerte sem props** — `withStatusBar` chama `resolveProps(undefined)`, que retorna `undefined` e devolve a configuração inalterada — e nenhuma entrada correspondente aparece no projeto gerado. A entrada foi mantida por ser saída do mecanismo oficial; pode ser removida se preferível.
+
+**Não** foi tocado o par `reanimated`/`worklets`, que permanece transitivo (§13.5).
+
+### 14.10 Verificações de qualidade
+
+Executadas em 2026-12-11, sobre o estado atual do repositório, após o alinhamento de dependências:
+
+| Comando | Resultado |
+|---|---|
+| `npm ci` | concluído; lockfile em sincronia com `package.json` |
+| `npx expo install --check` | *Dependencies are up to date* |
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | 2 suítes, 2 testes, todos passando (2,3 s) |
+| `npx expo prebuild --platform android` | concluído; `android/` regenerada |
+| `./gradlew :app:processDebugManifest :app:processReleaseManifest` | concluído; manifestos mesclados das duas variantes para auditoria |
+| `./gradlew assembleDebug` | **`BUILD SUCCESSFUL`** — §14.7.1 |
+
+O `prebuild` emitiu o aviso conhecido de P-016: `android: userInterfaceStyle: Install expo-system-ui in your project to enable this feature.`
+
+O código do projeto contém apenas `app/_layout.tsx` (Stack do Expo Router) e `app/index.tsx` (tela provisória sem comportamento de produto), além de `__tests__/app-skeleton.test.tsx` e `__tests__/paper-compatibility.test.tsx`. O diretório `src/` de §4 ainda não existe e `app/settings.tsx` não foi criado. Não há catálogo de unidades, fatores de conversão, parsing, formatação nem interface de conversão implementados.
+
+### 14.11 Builds Android — procedimento operacional
+
+Esta subseção é a referência operacional para compilar o app no ambiente Coder. Registra o que foi **apurado e medido**, não recomendações genéricas. Nenhuma configuração persistente de ABI foi implementada: a restrição é feita por parâmetro de linha de comando.
+
+#### 14.11.1 Comandos por tipo de build
+
+Todos a partir de `android/`.
+
+**Build cotidiano — aparelho físico ARM64**
+
+```bash
+cd android
+./gradlew :app:assembleDebug \
+  -PreactNativeArchitectures=arm64-v8a \
+  --max-workers=2 \
+  --console=plain
+```
+
+**Build para emulador x86_64** — o emulador roda no Windows hospedeiro, que é x86_64:
+
+```bash
+cd android
+./gradlew :app:assembleDebug \
+  -PreactNativeArchitectures=x86_64 \
+  --max-workers=2 \
+  --console=plain
+```
+
+**Build completo — quatro ABIs.** Usar antes de release, de marco de fase e sempre que for preciso cobrir `armeabi-v7a` e `x86`:
+
+```bash
+cd android
+./gradlew :app:assembleDebug --console=plain
+```
+
+**Release — quatro ABIs**, salvo decisão posterior em contrário:
+
+```bash
+cd android
+./gradlew :app:bundleRelease --console=plain
+```
+
+Duas ressalvas sobre o release: **nunca foi executado neste ambiente**, e o `buildTypes.release` assina com a **keystore de debug** (herança do template Expo, em `android/app/build.gradle`). Serve para validação local; a assinatura real pertence à Fase 5.
+
+O APK sai em `android/app/build/outputs/apk/debug/app-debug.apk`; o AAB, em `android/app/build/outputs/bundle/release/`.
+
+#### 14.11.2 `-PreactNativeArchitectures` — escopo e limites
+
+- **É temporário.** Vale **somente para aquela invocação**. Um build de release executado sem o parâmetro usa o valor de `gradle.properties` (quatro ABIs). Por construção, não há como vazar para o release.
+- **Não editar `android/gradle.properties`.** O arquivo é **gerado** por `expo prebuild` e não é versionado; a linha `reactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64` se perde na próxima geração. Qualquer restrição permanente teria de passar por `app.json` ou por config plugin, e isso é decisão separada, ainda não aprovada.
+- **Precedência.** `-P` tem a maior prioridade entre as fontes de propriedades do Gradle, acima de `gradle.properties` (documentação oficial do Gradle).
+- **Alcance.** A propriedade é lida por todos os módulos nativos: `expo-modules-core` (`build.gradle:70`, aplicada na 204), `react-native-screens` (`112`/`151`), `react-native-gesture-handler` (`142`/`182`), `react-native-reanimated` (`build.gradle.kts:156`/`225`), `react-native-worklets` (`148`/`218`) e o módulo `app`, via plugin `com.facebook.react` (`NdkConfiguratorUtils.kt:58-62` → `defaultConfig.ndk.abiFilters`). Sem a propriedade, todas usam o mesmo fallback: as quatro ABIs.
+- **Efeito.** Restringe compilação **e** empacotamento. No teste de `arm64-v8a`: 24 bibliotecas nativas no APK contra 96 nas quatro ABIs, e `native-code: 'arm64-v8a'` no `aapt2 dump badging`.
+
+#### 14.11.3 Como o AGP executa a compilação nativa
+
+Apurado lendo o comando que o **próprio AGP grava** em `android/app/build/intermediates/cxx/<Variante>/<hash>/logs/<abi>/build_command_<alvo>`:
+
+```
+/home/coder/Android/Sdk/cmake/3.22.1/bin/ninja -C <buildDir> <alvo>
+```
+
+Consequências, todas verificadas:
+
+- **O AGP invoca o `ninja` diretamente, sem argumento `-j`.** Não usa `cmake --build`.
+- **O ninja usa o paralelismo próprio.** Nesta máquina, o `ninja --help` informa `-j N ... [default=14 on this system]` — **14 jobs por invocação**, num host de 12 vCPU.
+- **`--max-workers=N` não limita os processos do ninja.** Restringe a concorrência **entre tarefas** do Gradle, não a paralelização **interna** de cada invocação.
+- **`CMAKE_BUILD_PARALLEL_LEVEL` não controla essa invocação.** A documentação do CMake é explícita: a variável só se aplica ao modo `cmake --build`. Como o AGP chama o ninja diretamente, ela é ignorada. Era por isso que o build de §14.7.1 não teve o pico contido.
+- **Várias tarefas nativas podem rodar ao mesmo tempo**, multiplicando a concorrência. Com `--max-workers=4` e 14 jobs por ninja, o teto teórico era ~56 compiladores simultâneos.
+- **Não existe knob suportado no AGP para isso.** `CoreExternalNativeNinjaOptions` expõe apenas `abiFilters`, `arguments`, `cFlags`, `cppFlags` e `targets`. A DSL `ndk { jobs }` existe (`NdkOptions.jobs`), mas mapeia para `CommandLineArgument$NdkBuildJobs` — o caminho legado **ndk-build**, não CMake. Há uma propriedade interna `ninja.arguments` em `externalNativeExperimentalProperties`, não documentada e não suportada.
+
+**A única alavanca real e suportada é reduzir o número de ABIs**, porque cada ABI é uma configuração CMake e uma invocação de ninja separadas. Isso reduz o número de configurações nativas envolvidas — mas ver §14.11.7.
+
+#### 14.11.4 Caches: incremental × frio
+
+**Trocar o conjunto de ABIs preserva os caches.** O arquivo `android/app/.cxx/<Variante>/<hash>/hash_key.txt`, escrito pelo AGP, declara textualmente:
+
+> `- $ABI is the ABI to be built with. The specific value doesn't contribute to the value of the hash.`
+
+O hash de configuração normaliza o ABI e **não inclui a lista de ABIs**. Restringir `reactNativeArchitectures` **não muda o diretório `<hash>`**. Cada ABI tem seu subdiretório e sua tarefa Gradle própria (`buildCMakeDebug[<abi>]`), então alternar entre builds de 1 e de 4 ABIs recompila apenas as ABIs ausentes. Isso foi **confirmado na prática**: no teste de `arm64-v8a`, todas as invocações de ninja responderam `no work to do` e nenhum processo `clang` chegou a existir.
+
+**O que provoca recompilação fria:**
+
+| Ação | Efeito |
+|---|---|
+| `npm ci` | Apaga `node_modules`, incluindo os `.cxx` e `build/` nativos de cada módulo |
+| `npx expo prebuild` | Limpa e regenera `android/` por inteiro, incluindo `android/app/.cxx` |
+| Apagar `.cxx` ou `build/` | Recompilação nativa completa |
+
+**Não executar essas ações por rotina.** Elas são necessárias em situações específicas (mudança de dependências, mudança de configuração nativa), não como passo de build. O build de §14.7.1 foi frio exatamente porque um `npm ci` havia precedido.
+
+#### 14.11.5 Procedimento de segurança operacional
+
+O Workspace tem **7,6 GiB de RAM** e um build nativo de quatro ABIs já chegou a **8,3 GB de RSS agregado com swap acionado**. Siga a sequência antes de qualquer build pesado.
+
+**Antes de iniciar**
+
+1. Confirmar que **não há outro build ativo**: nenhum `GradleDaemon` ocupado, nenhum `ninja`/`clang`/`cmake` em execução. Nunca iniciar um build sobre outro.
+2. Registrar memória disponível, swap em uso e espaço livre em disco (`free -m`, `swapon --show`, `df -h /home/coder`).
+3. Considerar `./gradlew --stop` para liberar daemons residentes — **somente quando não houver build ativo**. O daemon residente consome ~1,1–1,5 GB de RSS; o `--stop` também costuma liberar swap.
+
+**Durante**
+
+4. Não executar outras tarefas pesadas em paralelo.
+5. Para builds demorados, usar **execução supervisionada em segundo plano**, com:
+   - processo persistente independente da sessão interativa (`setsid` + `nohup`, não `&` isolado);
+   - log de stdout/stderr em arquivo **fora do repositório**;
+   - registro do **PID** e do **código de saída** em arquivo;
+   - amostragem periódica de memória, swap, disco e contagem de processos nativos.
+6. Monitorar até a conclusão. Em pressão crítica de memória ou risco de reinício do Workspace, interromper de forma controlada.
+
+**Depois**
+
+7. **Não considerar a ausência de erro no terminal como evidência de sucesso.** Conferir o **código de saída** e o **artefato produzido**: existência do APK, `unzip -t` para integridade, ABIs presentes, `applicationId`, SDKs, tamanho e SHA-256.
+8. Se o Workspace reiniciar ou o processo for interrompido, **não reiniciar o build automaticamente**: investigar o processo antes, conforme o item 1.
+
+**Validação do artefato**
+
+```bash
+APK=android/app/build/outputs/apk/debug/app-debug.apk
+unzip -t "$APK"                                                  # integridade
+unzip -l "$APK" | grep 'lib/' | cut -d/ -f2 | sort -u            # ABIs presentes
+"$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$APK"     # applicationId, versão, SDKs
+sha256sum "$APK"
+```
+
+#### 14.11.6 Evidências medidas
+
+Duas execuções, ambas em 2026-12-11. **Os números não são comparáveis entre si** — ver a advertência abaixo.
+
+| Indicador | Build 4 ABIs (§14.7.1) | Teste `arm64-v8a` |
+|---|---:|---:|
+| ABIs | 4 | 1 |
+| Duração | 9min32s | 35s |
+| Pico de RSS agregado | 8.271 MB | 1.149 MB |
+| Swap em uso ao final | 1.468 MB | 597 MB (partiu de 600 MB) |
+| Tamanho do APK | 245.468.697 bytes | 78.425.449 bytes |
+| Bibliotecas nativas no APK | 96 | 24 |
+| Código de saída | 0 | 0 |
+| Natureza | **fria** em `node_modules` | **totalmente incremental** |
+
+APK do teste de uma ABI: SHA-256 `d0b3d8dfb57b01aea21147c08b96febcd3921d6430a670ae78777d4ba9a08216`, íntegro (`unzip -t`), `applicationId` `io.github.lucasmm96.medida`, `versionCode` 1, `versionName` `1.0.0`, `compileSdk` 37, `targetSdk` 36, `minSdk` 24, `allowBackup` `false`, permissões inalteradas em relação a §14.8.3.
+
+> **Não comparar essas duas linhas como prova de que restringir a ABI reduz memória ou tempo.** Um build foi **frio** e o outro **inteiramente incremental** — no teste de uma ABI, todas as invocações de ninja responderam `no work to do` e nenhum `clang` executou. A diferença de 9min32s → 35s e de 8.271 MB → 1.149 MB reflete a diferença **frio × morno**, não a diferença **4 ABIs × 1 ABI**.
+
+O que **está** medido e é atribuível à restrição de ABI: o tamanho do APK (245,5 MB → 78,4 MB, cerca de um terço) e a contagem de bibliotecas nativas (96 → 24), ambos por efeito direto no empacotamento.
+
+O pico de RSS agregado é **soma de RSS**, que conta páginas compartilhadas mais de uma vez: é limite superior, não consumo exclusivo.
+
+#### 14.11.7 Lacuna de evidência
+
+**O ganho de memória e de tempo de uma ABI em compilação fria continua sendo hipótese, não resultado medido.** O mecanismo pelo qual deveria haver ganho é sólido (§14.11.3: cada ABI é uma configuração CMake e uma invocação de `ninja -j 14` separadas), mas não foi medido.
+
+Medir exige um build frio de uma ABI — o que significa `expo prebuild` ou remoção de diretórios `.cxx`, ações que destroem caches e não devem ser feitas sem autorização explícita. **A lacuna fica registrada e não deve ser preenchida por inferência.**
+
+Enquanto isso, a restrição de ABI é justificável pelos ganhos **medidos** de tamanho de APK e tempo de instalação/transferência via `adb` — não por uma promessa de economia de memória.
+

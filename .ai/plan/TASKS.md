@@ -21,8 +21,8 @@ No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência 
 - [x] **SETUP-004** Criar projeto Expo com TypeScript e identificador aprovado. — `DONE`
 - [x] **SETUP-005** Configurar lint, TypeScript e testes. — `DONE` (executados sem erros)
 - [x] **SETUP-006** Confirmar Android API 24 e orientação retrato/paisagem. — `DONE` (`minSdk` 24; `screenOrientation` `unspecified`)
-- [x] **SETUP-007** Inspecionar manifesto, permissões e dependências. — `DONE` (5 permissões herdadas do template Expo; ver pendência P-015)
-- [ ] **SETUP-008** Gerar e executar build Android inicial. — `BLOCKED`: falha por limite `MAX_PATH` do Windows ao compilar C++ do `react-native-reanimated`. **O build Android NÃO foi validado.** Decisão de correção pendente (P-014).
+- [x] **SETUP-007** Inspecionar manifesto, permissões e dependências. — `DONE` (auditoria em `.ai/specs/TECHNICAL.md` §14.8.1; as cinco permissões desnecessárias foram bloqueadas e `allowBackup=false` definido, conforme T-008/T-009/T-010. Verificado nos manifestos mesclados das duas variantes e no APK)
+- [x] **SETUP-008** Gerar e executar build Android inicial. — `DONE` em 2026-12-11 no Workspace Coder (Linux): `CMAKE_BUILD_PARALLEL_LEVEL=4 ./gradlew assembleDebug --max-workers=4 --console=plain` → `BUILD SUCCESSFUL` em 9m32s, exit code 0, APK gerado e inspecionado (evidência em `.ai/specs/TECHNICAL.md` §14.7.1). O bloqueador `MAX_PATH` do Windows (P-014) não se manifesta no Linux.
 - [x] **SETUP-009** Atualizar documentação com versões e comandos efetivos. — `DONE`
 
 ## Fase 1 — Motor de conversão
@@ -87,7 +87,9 @@ No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência 
 - [ ] **REL-007** Preparar ícone, screenshots e materiais da loja.
 - [ ] **REL-008** Executar checklist final de publicação.
 
-## Ponto de interrupção — 2026-12-08
+## Ponto de interrupção — 2026-12-08 (registro histórico)
+
+> **Interrupção encerrada em 2026-12-11.** A migração para o Coder (Linux) foi concluída e o build Android foi validado. O texto abaixo é registro histórico do ambiente Windows e **não** descreve o estado atual do projeto; para o estado corrente, ver "Fechamento da Fase 0 — 2026-12-11".
 
 **O desenvolvimento local está temporariamente PAUSADO** para migração do ambiente de trabalho local (Windows) para o **Coder (Docker)**. Nenhuma funcionalidade nova deve ser iniciada antes da conclusão da migração. A configuração do Coder será tratada em etapa separada.
 
@@ -132,9 +134,103 @@ Apenas o esqueleto do projeto. Não há nenhuma funcionalidade de produto:
 3. **`userInterfaceStyle` inoperante** sem `expo-system-ui`, que ainda não foi instalado (pertence à Fase 3). Ver P-016.
 4. **Ícones são placeholders** do template Expo; o ícone definitivo depende de D-029 (Fase 5).
 
-### Próximo passo previsto no plano
+### Próximo passo previsto no plano (à época)
 
 Retomar a Fase 0 concluindo `SETUP-008`: decidir a correção do bloqueador de `MAX_PATH` (P-014), executar o build Android com sucesso e registrar a evidência. Só depois iniciar a Fase 1 (catálogo e motor de conversão).
+
+_Cumprido em 2026-12-11 — ver abaixo._
+
+## Fechamento da Fase 0 — 2026-12-11
+
+Fase 0 — Preparação e validação técnica: **CONCLUÍDA** no Workspace Coder (Linux). Todas as tarefas `SETUP-001` a `SETUP-009` estão `DONE`, e as decisões aprovadas T-008 a T-011 foram aplicadas e verificadas.
+
+### Verificações executadas e resultados reais (2026-12-11)
+
+| Comando | Resultado |
+|---|---|
+| `npm ci` | concluído; lockfile em sincronia com `package.json` |
+| `npx expo install --check` | *Dependencies are up to date* |
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | 2 suítes, 2 testes, todos passando (2,3 s) |
+| `npx expo prebuild --platform android` | concluído; `android/` regenerada a partir de `app.json` |
+| `./gradlew :app:processDebugManifest :app:processReleaseManifest` | concluído; manifestos mesclados das duas variantes para auditoria |
+| `./gradlew help` | versões efetivas: buildTools 37.0.0, minSdk 24, compileSdk 37, targetSdk 36, ndk 27.1.12297006, kotlin 2.2.10, ksp 2.2.10-2.0.2 |
+| `./gradlew assembleDebug` | **`BUILD SUCCESSFUL`** em 9m32s, exit code 0 |
+
+### Build Android — evidência
+
+| Item | Valor |
+|---|---|
+| Comando | `CMAKE_BUILD_PARALLEL_LEVEL=4 ./gradlew assembleDebug --max-workers=4 --console=plain` |
+| Resultado | `BUILD SUCCESSFUL` (exit code 0) |
+| Tarefas | 459 no total: 89 executadas, 370 já atualizadas |
+| Duração | 9m32s (573 s de tempo de parede) |
+| APK | `android/app/build/outputs/apk/debug/app-debug.apk` |
+| Tamanho | 245.468.697 bytes (~234 MiB) |
+| SHA-256 | `6957d2e38f47824a773eb0cabd782ceab134b581d910d9363846483ba00b02fd` |
+| ABIs empacotadas | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` |
+| `applicationId` | `io.github.lucasmm96.medida` |
+| `versionCode` / `versionName` | 1 / "1.0.0" |
+| `compileSdk` / `targetSdk` / `minSdk` | 37 / 36 / 24 |
+| `allowBackup` | `false` |
+| Erros / avisos | nenhum erro; apenas o aviso de recursos obsoletos do Gradle 9 e `Detected multiple Kotlin daemon sessions` |
+| Pico de memória | 8.271 MB de RSS somado (mediana 4.143 MB); 1.468 MB de swap; −9 GB de disco |
+
+`compileSdk`, `targetSdk`, `minSdk` e `allowBackup` foram lidos do próprio APK com `aapt2`. Integridade verificada com `unzip -t` (sem erros). Uma execução anterior no mesmo dia, com 8m22s e pico de 6.818 MB, está registrada como linha de base em `TECHNICAL.md` §14.7.2.
+
+**Limitação observada:** `--max-workers=4` restringe a concorrência entre tarefas do Gradle, mas **não** a paralelização interna de Ninja/Clang — o pico não foi contido. Investigação de `reactNativeArchitectures` como alternativa está em andamento e não foi implementada.
+
+### Permissões efetivas
+
+| Permissão | `debug` | `release` |
+|---|:--:|:--:|
+| `INTERNET`, `VIBRATE`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` | ausentes | ausentes |
+| `SYSTEM_ALERT_WINDOW` | presente (uso do React Native) | ausente |
+| `ACCESS_LOCAL_NETWORK` | presente (Metro) | ausente |
+| `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | presente | presente |
+
+Detalhamento e origem em `TECHNICAL.md` §14.8.
+
+### O que está implementado
+
+Inalterado em relação à seção histórica acima: apenas o esqueleto (`app/_layout.tsx`, `app/index.tsx`), configuração de qualidade e dois testes de infraestrutura. `src/` continua inexistente e `app/settings.tsx` não existe.
+
+### Problemas conhecidos — estado atual
+
+1. **`MAX_PATH` do Windows (P-014)** — **fechado**: não se manifesta no Linux.
+2. **Permissões no manifesto (P-015)** — **fechado**: cinco permissões bloqueadas e `allowBackup=false`. Resta apenas `SYSTEM_ALERT_WINDOW` na variante `debug`, por uso legítimo do React Native; não é removida à força.
+3. **`userInterfaceStyle` sem efeito (P-016)** — inalterado; depende da Fase 3.
+4. **Ícones placeholder** — inalterado; depende de D-029 (Fase 5).
+5. **Pico de memória dos builds Android** — o build de quatro ABIs chega a 8,3 GB de RSS agregado e usa swap numa máquina de 7,6 GiB. **Causa apurada:** o AGP invoca o `ninja` diretamente, sem `-j`, e o ninja usa 14 jobs por invocação; `--max-workers` não contém essa paralelização e `CMAKE_BUILD_PARALLEL_LEVEL` é ignorado nesse caminho. O procedimento operacional de build e as evidências estão em `.ai/specs/TECHNICAL.md` §14.11.
+
+### Pendências
+
+| ID | Assunto | Situação |
+|---|---|---|
+| P-013 | JDK do build Android | **Fechada** — Temurin JDK 17.0.21.1+2 |
+| P-014 | Bloqueador `MAX_PATH` | **Fechada** — resolvido pela migração para Linux |
+| P-015 | Permissões no manifesto | **Fechada** — T-008/T-009/T-010 aplicadas e verificadas |
+| — | Ganho de memória de um build de uma ABI em compilação fria | **Não medido** — exigiria build frio, que destrói caches; aguarda autorização (`TECHNICAL.md` §14.11.7) |
+| — | Tornar a restrição de ABI permanente | **Não decidido** — hoje a restrição é apenas por linha de comando; torná-la permanente exige `app.json` ou config plugin (`TECHNICAL.md` §14.11.1) |
+| — | **Validação de runtime em dispositivo/emulador** | **PENDENTE** — não há dispositivo, emulador, system-image nem `/dev/kvm` no container |
+
+### Critérios de conclusão do Prompt 00
+
+| Critério | Situação |
+|---|---|
+| Projeto executável | **Parcial** — compila, empacota e produz APK válido e inspecionado; a **execução em dispositivo/emulador não foi validada**, por indisponibilidade de infraestrutura |
+| Versões e comandos reais documentados | Atendido — `TECHNICAL.md` §13 e §14 |
+| Build Android inicial validado | Atendido para a variante `debug`; build de release/produção não validado |
+| API mínima e identificador conferidos | Atendido — `minSdk` 24 e `applicationId` `io.github.lucasmm96.medida` |
+| Nenhuma funcionalidade de produto implementada prematuramente | Atendido — sem catálogo, motor, parsing, formatação ou interface de conversão |
+| Testes/lint/typecheck configurados e executados | Atendido — reexecutados em 2026-12-11, todos sem erro |
+
+### Próximo passo
+
+Iniciar a Fase 1 (catálogo e motor de conversão). A validação de runtime em dispositivo/emulador permanece pendente e não bloqueia o início da Fase 1, mas deve ser resolvida antes da Fase 4 (QA-007).
+
+**Para qualquer build Android a partir daqui, seguir o procedimento operacional de `.ai/specs/TECHNICAL.md` §14.11** — comandos por tipo de build, precauções de recurso e validação obrigatória do artefato. Não repetir as investigações já registradas ali.
 
 ## Regras de atualização
 
