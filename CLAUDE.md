@@ -78,17 +78,17 @@ Não apresente dedução como medição. Ao relatar, distinga o que foi **execut
 
 ## 5. Ambiente de execução e builds Android
 
-O ambiente de desenvolvimento é o **Workspace Coder (Linux)**. Procedimentos de Windows ou de máquina local **não** se aplicam. Em caso de divergência entre valores de ambiente registrados em `TECHNICAL.md`, prevalecem os de §14, que descreve o ambiente vigente; §13 é registro histórico.
+O ambiente de desenvolvimento é o **GitHub Codespaces** (`basicLinux32gb`: 2 vCPU, 8 GiB de RAM, 32 GiB de armazenamento **compartilhado** entre `/`, `/workspaces` e o Docker, **sem swap**). O Workspace Coder é registro histórico. Procedimentos de Windows ou de máquina local **não** se aplicam. Em caso de divergência entre valores de ambiente registrados em `TECHNICAL.md`, prevalecem os de **§19 e §20**, que descrevem o ambiente vigente; §13 e §14 são registro histórico.
+
+**Leia §8 antes de qualquer tarefa que compile, instale ou remova algo.** É a política permanente de recursos, caches e builds.
 
 Antes de executar qualquer build Android:
 
-1. Leia `.ai/specs/TECHNICAL.md` **§14.11** — procedimento operacional, comandos por tipo de build, comportamento do AGP/Ninja e precauções de recurso.
-2. Escolha o procedimento de ABI adequado ao objetivo: build de uma ABI quando ele basta; build completo de quatro ABIs antes de release ou de marco de fase.
-3. Confirme que não há outro build ativo e registre memória, swap e disco antes de começar.
-
-Builds nativos são pesados e podem acionar swap e instabilizar o Workspace. Siga `.ai/specs/TECHNICAL.md` §14.11.5 e não execute outras tarefas pesadas em paralelo.
-
-Não execute `npm ci`, `npx expo prebuild` nem remoção de caches ou diretórios nativos por rotina: essas ações provocam recompilação fria e regeneram arquivos nativos. Execute-as somente quando o objetivo exigir e depois de entender a consequência.
+1. Leia `.ai/specs/TECHNICAL.md` **§14.11** — procedimento operacional, comandos por tipo de build, comportamento do AGP/Ninja e precauções de recurso — e **§20** — mapa de armazenamento, medições de referência e o que é caro reconstruir.
+2. Carregue a toolchain: `source /tmp/medida-toolchain/env.sh`. Se estiver ausente, recupere com o script versionado (§8.6) — não reinstale manualmente.
+3. Rode `bash scripts/verify-android-env.sh` e trate qualquer ERRO antes de compilar.
+4. Confirme que **não há outro build ativo** e registre memória, swap e disco antes de começar.
+5. Use **ARM64** como ABI padrão de desenvolvimento: `-PreactNativeArchitectures=arm64-v8a --max-workers=2`. Build de quatro ABIs é excepcional e exige autorização.
 
 Ao terminar, valide o artefato — código de saída, integridade, ABIs, identificador, tamanho. Ausência de erro no terminal não é evidência de sucesso.
 
@@ -112,3 +112,62 @@ Antes de cada commit autorizado, verifique:
 - conteúdo do diff
 - ausência de credenciais e arquivos sensíveis
 - ausência de arquivos gerados ou locais não intencionais
+
+## 8. Política permanente de recursos, caches e builds
+
+O Codespaces é um ambiente **limitado**: 2 vCPU, 8 GiB de RAM, **sem swap**, e 32 GiB de armazenamento **compartilhado** entre `/`, `/workspaces` e o Docker. Toda decisão técnica deve considerar essa capacidade. Medições de referência: `TECHNICAL.md` §20.5.
+
+### 8.1 O build incremental é o fluxo padrão
+
+Medido: **~1 min** sem alterações, contra **~14 min** do build frio. Preserve o que torna isso possível:
+
+- `node_modules` — inclusive as **saídas nativas** gravadas dentro dos pacotes (~3,3 GB);
+- `~/.gradle` — cache de dependências e de transforms (~4,5 GB);
+- `android/app/build` e `android/app/.cxx`.
+
+Comando de referência:
+
+`./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain`
+
+Não altere o número de workers nem o paralelismo nativo por iniciativa própria.
+
+### 8.2 O build frio é excepcional
+
+Antes de qualquer operação que invalide caches, **identifique a menor ação que resolve o problema** e confirme que ela é realmente necessária. São potencialmente caras:
+
+`npm ci` · `npx expo prebuild` · `npx expo prebuild --clean` · `./gradlew clean` · remover `node_modules` · remover `~/.gradle` · remover `.cxx` · remover `android/app/build` · trocar de ABI · alterar NDK, CMake, Gradle, AGP ou dependência nativa.
+
+Nenhuma delas é rotina, e nenhuma deve ser tentada como forma de "resolver" um problema sem diagnóstico. **Se a ação puder destruir caches caros, solicite autorização antes de executá-la**, apresentando o custo estimado de reconstrução.
+
+### 8.3 Nunca execute builds concorrentes
+
+Um build por vez. Não rode `npm`, `prebuild` e Gradle simultaneamente sem necessidade comprovada. Antes de iniciar, confirme que não há `ninja`, `clang`, `cmake` ou build do Gradle em execução.
+
+### 8.4 Monitore e interrompa sob pressão
+
+Durante builds longos, acompanhe a memória disponível e `/proc/pressure/memory`. Se a memória disponível se aproximar de **1 GB**, avalie interrupção controlada e preserve os logs. `./gradlew --stop` **somente** quando não houver build ativo e houver motivo para liberar daemons — daemons saudáveis devem ser preservados. **Não atribua falhas a OOM sem evidência.**
+
+### 8.5 Diferencie a natureza da alteração
+
+Não presuma que toda mudança exige `prebuild` ou build frio:
+
+| Alteração | Impacto esperado |
+|---|---|
+| `src/` ou `app/` (só JS/TS) | build incremental; não toca no nativo |
+| dependência JavaScript | `npm install` (não `npm ci`) e build incremental |
+| plugin Expo ou `app.json` | exige `prebuild` → caminho frio |
+| dependência nativa | autolinking + recompilação nativa → caminho frio |
+| Gradle, NDK, CMake, configuração Android | caminho frio |
+
+### 8.6 Recuperação da toolchain
+
+A toolchain vive em `/tmp/medida-toolchain` — deliberadamente fora do volume compartilhado. Ela sobrevive a stop/start e **não** sobrevive a rebuild. A recuperação usa **sempre** os scripts versionados:
+
+- `bash scripts/setup-android-toolchain.sh --confirm-sdk-license` — instala o que faltar (~2–3 min), reutilizando o que já está íntegro, e regenera o `env.sh`;
+- `bash scripts/verify-android-env.sh` — confere o ambiente e não modifica nada.
+
+**Não** reinstale componentes manualmente, **não** invente versões nem checksums: as versões estão fixadas em `TECHNICAL.md` §19.1. **Não** coloque instalações pesadas em comandos executados a cada abertura de terminal.
+
+### 8.7 Relate medições, não impressões
+
+Em tarefas que executem builds, informe: natureza (frio, incremental ou sem tarefas pendentes), comando executado, duração, tarefas executadas e UP-TO-DATE, tamanho do APK, espaço antes e depois, memória mínima disponível e ocorrências relevantes de pressão de CPU ou memória. **Não afirme que um build foi otimizado sem medições comparáveis.**
