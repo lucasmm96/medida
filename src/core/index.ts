@@ -31,6 +31,8 @@ export type { ValidationIssue } from './validation/validation';
 export { normalizeInputText, parseNumber } from './number-format/parse';
 export type { ParseResult, ParseStatus } from './number-format/parse';
 
+export { retranslateNumber } from './number-format/retranslate';
+
 export {
   formatNumber,
   formatPlainNumber,
