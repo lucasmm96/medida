@@ -24,6 +24,10 @@ Implementar configurações de idioma e tema com persistência estritamente limi
 - Não introduzir backend ou chamadas de rede.
 - Não perder a conversão ao abrir configurações.
 - Não reinterpretar o número formatado na localidade antiga como se fosse uma entrada na nova localidade.
+- Antes de implementar, identifique explicitamente quais pendências da Fase 2 afetam a Fase 3. Não declare a Fase 2 integralmente concluída enquanto houver validações pendentes.
+- A preservação da conversão deve ocorrer exclusivamente em memória, por meio de uma arquitetura compatível com a navegação existente. Não use armazenamento persistente como solução para preservar o estado entre telas.
+- Na troca de idioma, preserve o valor numérico interpretado segundo a localidade anterior. Atualize sua representação textual conforme a nova localidade sem reinterpretar o texto antigo.
+- Considere também os estados transitórios e inválidos da entrada durante a troca de idioma. Não descarte silenciosamente conteúdo digitado.
 
 ## Processo
 
