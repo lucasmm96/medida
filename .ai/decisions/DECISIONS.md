@@ -53,6 +53,17 @@ Aprovadas pelo responsável pelo produto em 2026-12-08, durante a Fase 0. As ver
 | T-006 | Testes | Jest 30 + `jest-expo` + React Native Testing Library 14 |
 | T-007 | Validação de build | Validar o build Android localmente, com o Android SDK da máquina |
 
+Aprovadas pelo responsável pelo produto em 2026-12-11, no fechamento da Fase 0, após a auditoria de manifesto e de dependências:
+
+| ID | Tema | Decisão |
+|---|---|---|
+| T-008 | Permissões Android | Remover as cinco permissões herdadas do template Expo — `INTERNET`, `SYSTEM_ALERT_WINDOW`, `VIBRATE`, `READ_EXTERNAL_STORAGE` e `WRITE_EXTERNAL_STORAGE` — por meio de `android.blockedPermissions` |
+| T-009 | Permissões mantidas | Manter `ACCESS_LOCAL_NETWORK` restrita às variantes de desenvolvimento (uso do Metro) e manter a permissão interna `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` do AndroidX |
+| T-010 | Backup | Definir explicitamente `android.allowBackup=false` |
+| T-011 | Dependências | Alinhar ao Expo SDK 58 os cinco pacotes divergentes: `expo` `~58.1.2`, `expo-router` `~58.0.35`, `expo-status-bar` `~58.0.6`, `react-native` `0.88.2` e `react-native-screens` `~4.31.0`. Nenhum outro pacote foi alterado |
+
+T-011 atualiza as versões fixadas em T-001 (`expo`) e T-003 (`expo-router`); o SDK Expo 58 e o React Native 0.88 permanecem os mesmos, apenas em patch mais recente.
+
 Decisões de implementação tomadas durante a Fase 0 e registradas em `.ai/specs/TECHNICAL.md` §13.5 (reversíveis, sujeitas a revisão): adoção de Continuous Native Generation, omissão do suporte a web e desativação do React Compiler experimental.
 
 ## Propostas técnicas ainda não ratificadas
@@ -70,9 +81,9 @@ A adoção depende da validação de compatibilidade, documentação e necessida
 |---|---|---|
 | ~~P-001~~ | Versões de Expo, React Native, React e Node | **Resolvida** em 2026-12-08 (T-001) |
 | ~~P-002~~ | Compatibilidade React Native Paper | **Resolvida** em 2026-12-08 (T-004): validada por teste sob RN 0.88 / React 19.3 |
-| P-013 | Versão de JDK para o build Android | Definir JDK 17 ou aceitar o JBR 25 do Android Studio, conforme o desfecho de P-014 |
-| P-014 | **Bloqueador:** build Android falha por `MAX_PATH` do Windows | Escolher a correção: caminho curto para o repositório, exclusão de `reanimated`/`worklets` do autolinking, ou outra. Impede concluir SETUP-008 |
-| P-015 | Permissões desnecessárias no manifesto (`SYSTEM_ALERT_WINDOW`, `INTERNET`, `VIBRATE`, `READ`/`WRITE_EXTERNAL_STORAGE`) | Decidir se devem ser removidas via `android.blockedPermissions`; auditar na Fase 4 (QA-005) |
+| ~~P-013~~ | Versão de JDK para o build Android | **Resolvida** em 2026-12-11: o ambiente Coder usa Temurin JDK **17.0.21.1+2**, com o qual o build Android foi validado |
+| ~~P-014~~ | **Bloqueador:** build Android falha por `MAX_PATH` do Windows | **Resolvida** em 2026-12-11: o bloqueio é específico do Windows e não se aplica ao ambiente Linux atual, onde o build Android conclui com sucesso — `BUILD SUCCESSFUL` em 9m32s, exit code 0 (`.ai/specs/TECHNICAL.md` §14.7.1) |
+| ~~P-015~~ | Permissões desnecessárias no manifesto | **Resolvida** em 2026-12-11 (T-008, T-009, T-010): as cinco permissões foram bloqueadas e `allowBackup=false` definido. Verificado nos manifestos mesclados das duas variantes e no APK: a variante `release` fica apenas com `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. Ver a ressalva sobre `SYSTEM_ALERT_WINDOW` na variante `debug` em `.ai/specs/TECHNICAL.md` §14.8.4 |
 | P-016 | `userInterfaceStyle` sem efeito sem `expo-system-ui` | Instalar `expo-system-ui` ao implementar tema (Fase 3, SET-002) |
 | P-003 | Parsing de números localizados e colagem ambígua | Propor regra determinística e pedir aprovação |
 | P-004 | Limites máximos/mínimos de entrada | Definir por categoria com base técnica |
