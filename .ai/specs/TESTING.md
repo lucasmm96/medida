@@ -165,3 +165,136 @@ Comandos reais do projeto, executados em 2026-12-11 sobre o motor implementado:
 A independência do motor em relação à interface (§3.1 e critério "Motor independente de UI") é imposta por lint, não por convenção: `no-restricted-imports` com escopo em `src/core/**/*.ts` proíbe React, React Native, React DOM, Expo e os pacotes de UI. A regra foi verificada por execução — um import de `react-native` em `src/core` produz erro.
 
 Ainda **não** verificado nesta fase, e que não deve ser declarado como atendido: execução em dispositivo ou emulador (§7), build Android de produção e AAB (§9), e a cobertura dos glifos sobrescritos da notação científica pela fonte do Android.
+
+## 12. Estado da Fase 2 — interface principal
+
+Comandos reais do projeto, executados em 2026-12-11 sobre a interface implementada:
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **15 suítes, 177 testes, todos passando** (10,1 s) |
+| `npx expo install --check` | *Dependencies are up to date* |
+
+### 12.1 O que os testes cobrem de §5
+
+| Comportamento de PRODUCT.md | Onde é verificado |
+|---|---|
+| Estado inicial: Comprimento, Metro → Pé, campos vazios (§4, D-022) | `main-screen.test.tsx`, `conversion-state.test.ts` |
+| Conversão instantânea durante a digitação (§5.2) | `main-screen.test.tsx` |
+| Campo vazio sem zero artificial nem resultado (§5.2) | `main-screen.test.tsx` |
+| Entrada incompleta sem resultado nem erro (§5.2) | `main-screen.test.tsx`, `conversion-state.test.ts` |
+| Texto inválido com erro discreto, sem modal (D-030) | `main-screen.test.tsx` |
+| Negativos recusados fora de temperatura (D-016) | `main-screen.test.tsx`, `conversion-state.test.ts` |
+| Zero absoluto recusado (§5.2) | `main-screen.test.tsx` |
+| Controle `+/−` em temperatura (§5.2) | `main-screen.test.tsx` |
+| Teclado numérico solicitado ao sistema (D-010) | `main-screen.test.tsx` |
+| Zeros à esquerda mantidos na digitação e normalizados ao perder foco (D-032) | `main-screen.test.tsx`, `conversion-state.test.ts` |
+| Mudança de categoria preservando o texto e aplicando o par padrão (§5.3) | `main-screen.test.tsx`, `conversion-state.test.ts` |
+| Bottom sheet com as unidades da categoria, nome e símbolo, seleção destacada, fechar ao tocar fora e pelo botão voltar (§5.4) | `unit-sheet.test.tsx`, `main-screen.test.tsx` |
+| Inversão com o valor apresentado (§5.5, D-017) | `main-screen.test.tsx`, `conversion-state.test.ts` |
+| Inverter desabilitado sem resultado (T-021) | `main-screen.test.tsx` |
+| Limpar apaga origem e resultado (§5.6) | `main-screen.test.tsx`, `conversion-state.test.ts` |
+| Copiar número e símbolo com confirmação discreta (§5.6, D-018) | `main-screen.test.tsx`, `conversion-clipboard.test.ts` |
+| Destino somente leitura (§5.2) | `main-screen.test.tsx` |
+| Adaptação a retrato e paisagem (§5.1, D-027) | `main-screen.test.tsx`, `layout.test.ts` |
+| Rótulos acessíveis de categorias e campos (§9) | `main-screen.test.tsx`, `unit-sheet.test.tsx` |
+
+Os valores esperados de conversão estão escritos **literalmente** nos testes, apurados executando o motor — e não recalculados pela própria função sob teste.
+
+### 12.2 O que segue não verificado
+
+- **§5 — o gesto de deslizar para baixo** não é simulado: a decisão de fechar está isolada em `shouldDismissOnSwipe`, testada diretamente em `layout.test.ts`. Fabricar um `gestureState` do `PanResponder` testaria a simulação, não o componente.
+- **§7 — interface, acessibilidade e dispositivo:** teclado numérico efetivo, TalkBack, contraste real, fontes ampliadas, densidades, ausência de corte ou sobreposição e bottom sheet rolável **não** foram observados. Não há dispositivo nem emulador no ambiente.
+- **§7 — tema escuro:** os dois temas estão implementados e são escolhidos por `useColorScheme`; nenhum dos dois foi visto em execução (depende também de P-016).
+- **§8 — operação offline:** não executada nesta fase; a cópia usa a área de transferência local, que não é rede.
+- **§9 — build Android e AAB:** não executados. O projeto gerado `android/` está desatualizado em relação às dependências nativas novas (P-017).
+- **Revisão visual:** não houve prototipação nem captura de tela.
+
+Nada do que consta em §12.2 pode ser declarado como atendido.
+
+## 13. Estado da Fase 3 — configurações e localização
+
+Comandos reais do projeto, executados em 2026-12-11 sobre as configurações implementadas:
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **23 suítes, 246 testes, todos passando** (9,2 s) |
+| `npx expo install --check` | *Dependencies are up to date* |
+| `npm run licenses:generate` | 18 dependências diretas, todas com licença declarada |
+
+### 13.1 O que os testes cobrem de §6, §7 e §8
+
+| Comportamento de PRODUCT.md | Onde é verificado |
+|---|---|
+| Primeiro uso: tema e idioma automáticos (§7.1, §7.2, D-019, D-020) | `preferences-context.test.tsx` |
+| Selecionar pt-BR, en ou system (§7.1) | `settings-screen.test.tsx`, `navigation.test.tsx` |
+| Selecionar light, dark ou system (§7.2) | `settings-screen.test.tsx`, `navigation.test.tsx` |
+| Preferências sobrevivem ao reinício (§6) | `navigation.test.tsx` (nova montagem da aplicação com o mesmo armazenamento) |
+| Falha no armazenamento não bloqueia o app (§6 e §7.3) | `preferences-storage.test.ts`, `preferences-context.test.tsx` |
+| Não persistir categoria, valores, unidades ou resultados (§6, §7.3) | `navigation.test.tsx` (nenhuma chave gravada após usar a conversão) |
+| Somente tema e idioma são gravados (§7.3, D-021) | `preferences-storage.test.ts`, `navigation.test.tsx` |
+| Alterar idioma não altera valor nem unidades (§7.1, D-024) | `navigation.test.tsx`, `conversion-state.test.ts`, `retranslate.test.ts` |
+| Estados transitórios e inválidos preservados na troca de idioma | `navigation.test.tsx`, `conversion-state.test.ts`, `retranslate.test.ts` |
+| Estado temporário preservado ao voltar das configurações (§8, D-023) | `navigation.test.tsx` |
+| Sobre com versão, política de privacidade e licenças (§8) | `settings-screen.test.tsx`, `licenses.test.ts` |
+| Idioma do sistema não suportado cai em en (P-008) | `preferences-resolve.test.ts` |
+| Idioma automático acompanha o aparelho sem reiniciar | `preferences-system-locale.test.tsx` |
+
+### 13.2 O que segue não verificado
+
+- **§6 — preferências após reinício:** verificado por nova montagem da aplicação no teste, com o armazenamento simulado. **Não** verificado em aparelho, nem após encerrar o processo de verdade.
+- **§7 — interface e dispositivo:** tema claro e escuro em tela real, contraste, fontes ampliadas, densidades, TalkBack e o cabeçalho nativo da tela de configurações continuam **não observados**. O cabeçalho é configurado como propriedade da navegação nativa e não é alcançável pelas consultas dos testes.
+- **§8 — operação offline:** não executada.
+- **§9 — build Android e AAB:** não executados; `android/` está desatualizado em relação a seis dependências nativas (P-017).
+- **Política de privacidade:** o texto implementado precisa de revisão em REL-006 antes da publicação.
+- **Licenças:** apenas as dependências diretas de produção estão listadas (T-026).
+
+Nada do que consta em §13.2 pode ser declarado como atendido.
+
+## 14. Estado da Fase 4 — auditoria integrada
+
+Comandos executados em 2026-12-11 sobre o aplicativo completo:
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **24 suítes, 253 testes, todos passando** (12,3 s) |
+| `npm run licenses:generate` | 18 dependências diretas, sem divergência |
+
+### 14.1 Auditoria das conversões, da precisão e da localização
+
+Os itens de §2, §3 e §4 foram revisados por medição, e não apenas por leitura:
+
+- **Fatores (§3.2).** As 30 unidades lineares foram conferidas contra a definição exata de cada uma, escrita como fração de inteiros a partir das referências internacionais, comparada com a divisão IEEE-754 corretamente arredondada do racional exato. Todas conferem exatamente. É mais forte que a verificação de relações já existente, que não pegaria um conjunto inteiro de fatores deslocado de forma consistente. Virou o teste `catalog-definitions.test.ts`.
+- **Limites e validação (§3.3).** Entrada não representável em `double` e resultado que estoura são sinalizados, nunca como `NaN` ou infinito. Zero absoluto exato nas três escalas.
+- **Precisão (§3.4).** Limiares de notação científica exatos nos dois lados; zero negativo normalizado; subnormais formatados sem `NaN`.
+- **Parsing e formatação (§4).** Agrupamento estrito, `+` recusado, notação científica recusada, espaços das pontas ignorados, zeros à esquerda mantidos na digitação e normalizados ao perder o foco.
+
+Nenhuma divergência foi encontrada nesses itens.
+
+### 14.2 Auditoria de acessibilidade, contraste e adaptação de tela
+
+Verificado por medição e inspeção, sem dispositivo:
+
+- **Contraste:** 14 pares medidos pela fórmula de luminância relativa da WCAG, nos dois temas. O menor par de texto é 5,48:1 e o menor de não-texto é 4,44:1 — acima dos mínimos de 4,5:1 e 3:1.
+- **Alvos de toque:** todos os controles interativos com pelo menos 48 pt. Um defeito foi encontrado e corrigido: o botão de configurações estava em 40 pt.
+- **Fontes ampliadas:** um defeito foi encontrado e corrigido — o título do bottom sheet não encolhia e poderia empurrar o botão de fechar para fora da tela.
+- **Rótulos e estados:** todos os controles rotulados; categorias e opções expõem `selected`/`checked`; o destino é somente leitura com rótulo que descreve o valor; a confirmação de cópia usa região viva, portanto é anunciada.
+- **Adaptação:** o modo de layout é decidido por comparação entre largura e altura (tela dividida incluída); não há largura fixa de tela; a grade em paisagem vira faixa rolável.
+
+### 14.3 O que a auditoria **não** cobriu
+
+Permanecem sem verificação, exatamente como em §12.2 e §13.2, e não podem ser declarados como atendidos:
+
+- §7 — execução em dispositivo ou emulador: TalkBack, contraste percebido, fontes ampliadas, densidades, telas pequenas e grandes, rotação, teclado numérico, gesto de deslizar, confirmação de cópia audível e preferências após encerrar o processo;
+- §8 — operação sem rede em aparelho;
+- §9 — build Android de produção, AAB e teste manual em emulador ou aparelho;
+- a cobertura dos glifos sobrescritos da notação científica pela fonte do Android (T-016);
+- a conferência do manifesto mesclado depois de um novo `prebuild` (P-017).
+
+Os itens de §9 que dependem de build seguem bloqueados por P-017.

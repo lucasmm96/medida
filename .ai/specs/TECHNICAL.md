@@ -901,3 +901,267 @@ A regra de lint que impõe a pureza do motor foi **verificada por execução**: 
 - **Nenhum build Android foi executado nesta fase.** O motor é TypeScript puro e não altera configuração nativa; o último build validado permanece o de §14.7.1.
 - **`convertInput` existe para a Fase 2.** A interface principal não foi implementada e continua fora do escopo desta fase.
 
+## 16. Interface principal — Fase 2
+
+Esta seção registra o que foi **implementado e verificado**, não intenções. Data de referência: 2026-12-11.
+
+### 16.1 Estrutura criada
+
+```text
+app/
+  _layout.tsx                     provedor de tema MD3 e pilha de navegação
+  index.tsx                       tela principal (composição)
+src/
+  theme/palettes.ts               temas claro e escuro
+  components/
+    layout.ts                     modo de layout e limiar do gesto de fechar
+    categoryIcon.ts               ícone de cada categoria
+    CategoryGrid.tsx              grade de categorias (§5.1)
+    UnitButton.tsx                unidade selecionada + abertura do sheet
+    ConversionPanel.tsx           origem, destino, inverter, limpar, copiar
+    UnitSheet.tsx                 bottom sheet de unidades (§5.4)
+  features/
+    conversion/state.ts           estado temporário e reducer
+    conversion/useConversion.ts   ligação com o React
+    conversion/clipboard.ts       texto copiado (§5.6)
+    localization/locale.ts        ponto único de idioma (provisório)
+    localization/strings.ts       textos da interface, pt-BR e en
+```
+
+1.294 linhas somando `app/` e `src/` (fora `src/core`). Nenhum arquivo de `src/core` foi alterado nesta fase: a interface consome o motor por `convertInput`, `formatValueWithUnit`, `roundForDisplay`, `formatPlainNumber`, `getUnit`, `getCategory`, `getDefaultPair`, `normalizeInputText`, `getCategoryOfUnit` e `CATEGORIES`.
+
+### 16.2 Estado e derivação do resultado
+
+- O estado guarda **categoria, unidades e o texto digitado** — nada mais. O resultado é **derivado** por `convertInput` em `selectResult`, e não guardado: uma cópia do resultado poderia divergir do texto depois de trocar unidade ou categoria.
+- `useReducer` com estado local (TECHNICAL.md §7), sem biblioteca externa.
+- O idioma é **parâmetro do reducer**, não estado: `createConversionReducer(locale)`. Ao trocar de idioma, o reducer é recriado e o estado permanece — o comportamento que D-024 exige.
+- `invert` (D-017) calcula o resultado do estado corrente, aplica `roundForDisplay` e reescreve a origem com `formatPlainNumber`, porque a notação científica é recusada na entrada (T-017). Verificado: `100 m → ft` apresenta `328,08399` e, após inverter, a origem passa a ser `328,08399`, e não o valor de precisão plena `328,0839895013123`.
+- `toggle-sign` opera sobre o texto sem espaços nas pontas e insere hífen ASCII; a interface só oferece o controle em temperatura (§5.2). Nenhuma regra matemática é duplicada na interface.
+
+### 16.3 Decisões de interface tomadas na implementação
+
+- **Tema.** `useColorScheme` do React Native escolhe entre os dois temas, que é o comportamento inicial automático de §7.2 e D-020. Ponto único de troca para a Fase 3 (SET-002) em `app/_layout.tsx`.
+- **Paleta.** As três cores aprovadas de §9 cobrem os dois temas por **troca de papéis**, sem derivar tons novos: no claro, primário `#2456A6` e container `#DCE8FF`; no escuro, primário `#DCE8FF` e container `#183D78`. Fundos e superfícies ficam com os padrões do Material 3. P-009 continua aberta.
+- **Bottom sheet.** `Modal` transparente do núcleo do React Native, com `PanResponder` para o gesto de deslizar para baixo. Não foi adicionada biblioteca de bottom sheet nem se usou `react-native-gesture-handler`, que está presente apenas como dependência transitiva do Expo Router.
+- **Botão de fechar no sheet.** §5.4 descreve fechar ao tocar fora e ao deslizar para baixo, e ambos exigem toque direto na tela. Como o conteúdo é modal (`accessibilityViewIsModal`), os leitores de tela ignoram o fundo, e o sheet ficaria sem saída alcançável pelo TalkBack. O botão de fechar é medida de acessibilidade (§9), não comportamento novo.
+- **Ícones.** Tabela exaustiva sobre `CategoryId` em `src/components/categoryIcon.ts`: `ruler`, `weight-kilogram`, `thermometer`, `cup-water`, `speedometer`, `vector-square`. §9 registra que os ícones finais ainda podem ser refinados.
+- **Adaptação de orientação.** `selectLayoutMode(width, height)` compara largura e altura — e não a orientação do aparelho —, de modo que tela dividida e janela redimensionada também são tratadas. Em paisagem a grade vira faixa rolável e os campos ficam lado a lado.
+- **Idioma.** `pt-BR` fixo por `getActiveLocale` (T-020). A tabela de textos cobre `pt-BR` e `en`, mas a seleção pertence à Fase 3.
+
+### 16.4 Dependências acrescentadas
+
+Instaladas com `npx expo install`, que escolhe as versões compatíveis com o SDK 58:
+
+| Pacote | Declarado | Instalado |
+|---|---|---|
+| `expo-clipboard` | `~58.0.4` | 58.0.4 |
+| `@expo/vector-icons` | `^15.0.2` | 15.1.1 |
+| `expo-font` | `~58.0.12` | 58.0.12 |
+| `expo-asset` | `~58.0.21` | 58.0.21 |
+
+**Defeito de resolução encontrado e corrigido.** `expo-asset` estava instalado **apenas** em `node_modules/expo/node_modules/`, enquanto `expo-font` estava na raiz — e `expo-font/build/FontLoader.js:1` importa `expo-asset`. A resolução falhava, o que quebraria em execução, não só no Jest. Declarar os dois pacotes explicitamente os elevou à raiz: `require.resolve('expo-asset', { paths: ['node_modules/expo-font'] })` passou a resolver. `expo install` também acrescentou `expo-font` e `expo-asset` ao array `plugins` do `app.json`; ambos os plugins são **inertes sem props** — `withFonts` e `withAssets` começam por `if (!props) return config` —, e as entradas foram mantidas por serem saída do mecanismo oficial, como já registrado em §14.9 para `expo-status-bar`.
+
+`npx expo install --check` responde *Dependencies are up to date*.
+
+### 16.5 Verificações executadas
+
+Executadas em 2026-12-11, sobre o estado descrito acima:
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **15 suítes, 177 testes, todos passando** (10,1 s) |
+| `npx expo install --check` | *Dependencies are up to date* |
+
+Suítes novas: `conversion-state.test.ts` (transições do reducer), `conversion-clipboard.test.ts` (texto copiado), `layout.test.ts` (modo de layout e limiar do gesto), `unit-sheet.test.tsx` (bottom sheet) e `main-screen.test.tsx` (fluxos da tela). `app-skeleton.test.tsx` foi removido: verificava a tela provisória da Fase 0, que deixou de existir.
+
+**A biblioteca de testes mudou de API nesta versão.** React Native Testing Library 14 tem `render` e `fireEvent` assíncronos, e removeu as consultas `UNSAFE_*`. Os testes foram escritos para essa API: `await render(...)`, `await fireEvent...`, e a contagem de campos de entrada usa `container.queryAll(node => node.type === 'TextInput')`.
+
+**Achado de acessibilidade que virou teste.** A biblioteca considera inacessível todo irmão de um elemento com `accessibilityViewIsModal` (`dist/helpers/accessibility.js`). Foi assim que se descobriu que o fundo do sheet não é alcançável por leitor de tela — origem do botão de fechar descrito em §16.3. A consulta ao fundo nos testes usa `includeHiddenElements`, com o motivo registrado no próprio teste.
+
+### 16.6 Limitações e itens não verificados
+
+- **Nenhum build Android foi executado nesta fase**, e o projeto gerado `android/` está **desatualizado** em relação às novas dependências nativas (`expo-clipboard`, `expo-font`, `expo-asset`): falta `expo prebuild`. O último build validado continua sendo o de §14.7.1, anterior a estas dependências. Registrado como P-017.
+- **Sem validação em dispositivo ou emulador.** Não há emulador, system-image, `adb` com dispositivo conectado nem `/dev/kvm` no container (§14.6). Não foram observados: o teclado numérico efetivo do Android, o gesto de deslizar para baixo, o anúncio do Snackbar pelo TalkBack, o contraste real dos temas e a aparência dos ícones.
+- **Revisão visual não executada.** Não houve prototipação nem captura de tela; a composição visual foi verificada apenas por testes de estrutura, não por inspeção. P-009 continua aberta.
+- **Tema automático depende de P-016.** Sem `expo-system-ui`, o `prebuild` avisa que `userInterfaceStyle: "automatic"` pode não ter efeito no Android. Os dois temas existem e são escolhidos por `useColorScheme`, mas **qual deles o sistema reporta não foi verificado**.
+- **A tabela `en` de textos não é usada em execução** nesta fase: a localidade ativa é `pt-BR` fixo (T-020).
+- **O texto digitado é específico da localidade.** `1234,56` é válido em pt-BR e inválido em `en`, onde a vírgula é separador de milhar. Trocar de idioma exige reescrever o texto a partir do valor — costura já coberta por teste em `conversion-state.test.ts` e pertencente a SET-007 (Fase 3).
+- **Confirmação de cópia.** Falha da área de transferência não tem comportamento definido em PRODUCT.md: o erro é capturado e nenhuma confirmação é exibida.
+
+## 17. Configurações e localização — Fase 3
+
+Esta seção registra o que foi **implementado e verificado**, não intenções. Data de referência: 2026-12-11.
+
+### 17.1 Estrutura criada
+
+```text
+app/
+  settings.tsx                    tela de configurações (Aparência, Idioma, Sobre)
+src/
+  features/preferences/
+    types.ts                      ThemePreference, LanguagePreference, padrões
+    resolve.ts                    resolveTheme, resolveLocale, localeFromSystemLanguages
+    storage.ts                    leitura e gravação tolerantes a falha (AsyncStorage)
+    system.ts                     idiomas do sistema (expo-localization)
+    PreferencesContext.tsx        provedor e hook `usePreferences`
+  features/conversion/
+    ConversionContext.tsx         provedor do estado temporário da conversão
+  features/about/
+    app-info.ts                   versão lida de expo-constants
+    licenses.ts                   lista de licenças (arquivo gerado)
+  core/number-format/
+    retranslate.ts                retranslateNumber: texto de uma localidade para outra
+scripts/generate-licenses.mjs     gerador de `licenses.ts`
+jest.setup.js                     mocks de AsyncStorage e expo-localization
+```
+
+3.265 linhas somando `src/` e `app/` (1.158 em `src/core`). O motor ganhou **uma** função nova — `retranslateNumber` —, justificada em §17.3; nenhuma função existente foi alterada.
+
+### 17.2 Preservação da conversão em memória
+
+Os dois provedores ficam **acima da pilha de navegação**, em `app/_layout.tsx`:
+
+```text
+PreferencesProvider  →  ConversionProvider  →  PaperProvider  →  Stack
+```
+
+- `PreferencesProvider` carrega tema e idioma e só então renderiza a interface (§7.3: "carregar antes da tela principal sempre que possível").
+- `ConversionProvider` depende das preferências, porque o idioma define a gramática do campo de origem.
+
+A alternativa — manter o estado na tela principal e contar com a pilha para não desmontá-la — foi descartada: dependeria de detalhes de montagem da navegação. Com os provedores acima da pilha, a preservação não depende de qual tela está em foco, e **nada é gravado** para obtê-la (Prompt 03, restrição explícita). Verificado por teste com o roteador real (`__tests__/app/navigation.test.tsx`).
+
+### 17.3 Troca de idioma
+
+O estado guarda `input` **e o idioma em que ele foi escrito** (`inputLocale`). O texto exibido é derivado:
+
+```text
+selectInput(state, locale) = state.input, se inputLocale === locale
+                             retranslateNumber(state.input, inputLocale, locale), caso contrário
+```
+
+Essa forma foi escolhida por eliminar três problemas de uma vez: não há efeito nem render intermediário com o texto antigo lido na gramática nova; a troca de idioma é função pura do estado; e a digitação nunca é perdida, porque o texto gravado permanece intacto.
+
+`retranslateNumber` (`src/core/number-format/retranslate.ts`) troca **apenas os separadores**, caractere a caractere. Consequências, todas verificadas por teste:
+
+| Entrada | Comportamento |
+|---|---|
+| `1.234,56` (pt-BR) | `1,234.56` (en) — mesmo valor, mesmos dígitos |
+| `007,50` (pt-BR) | `007.50` (en) — zeros à esquerda preservados, como §5.2 exige na digitação |
+| `1,` (pt-BR) | `1.` (en) — continua **incompleto**, não vira erro |
+| `abc`, `1.23` (pt-BR) | **inalterado** — inválido não tem interpretação a remapear |
+| `0,0000001` (pt-BR) | `0.0000001` (en) — sem passar por notação científica |
+
+A função pertence ao motor porque é ele que conhece a gramática dos separadores; escrevê-la na interface duplicaria esse conhecimento. Ela é pura, não arredonda e não descarta dígitos. **Consequência registrada:** um texto inválido na localidade de origem pode ser válido na de destino (por exemplo `1.23`, inválido em pt-BR, vale 1,23 em en), porque o mesmo texto tem significados diferentes em cada gramática — e D-031 proíbe inferir a localidade a partir do texto.
+
+**Por que o idioma do sistema é assinado, e não lido uma vez.** O plugin de configuração do `expo-localization` acrescenta `locale` a `android:configChanges` (§17.5), o que impede o Android de recriar a Activity quando o idioma do aparelho muda. Sem assinar as mudanças por `useLocales`, a opção `system` só passaria a valer no próximo início do aplicativo. Verificado por teste que simula a troca de idioma do aparelho.
+
+### 17.4 Persistência tolerante a falha
+
+`storage.ts` grava **somente** tema e idioma, em duas chaves (`medida.preferences.theme` e `medida.preferences.language`). Nenhuma função lança:
+
+- `loadPreferences` devolve os padrões automáticos em qualquer falha **e** quando um valor gravado é desconhecido, campo a campo — uma preferência gravada por uma versão futura não impede o aplicativo de abrir;
+- `savePreferences` devolve `false` em falha. A escolha continua valendo na sessão, porque o estado em memória é atualizado de todo modo (§7.3: a falha não pode bloquear o uso).
+
+Verificado com o armazenamento falhando nas duas direções (`__tests__/features/preferences-storage.test.ts` e `preferences-context.test.tsx`).
+
+### 17.5 Dependências acrescentadas e efeito no projeto nativo
+
+| Pacote | Declarado | Instalado | Decisão |
+|---|---|---|---|
+| `@react-native-async-storage/async-storage` | `2.2.0` | 2.2.0 | T-005, aprovada na Fase 0 |
+| `expo-localization` | `~58.0.5` | 58.0.5 | T-022 |
+| `expo-system-ui` | `~58.0.7` | 58.0.7 | T-023 |
+
+`npx expo install --check` responde *Dependencies are up to date*.
+
+**Efeito no `app.json` e no manifesto — lido no código, não observado.** `expo install` acrescentou `expo-localization` ao array `plugins` do `app.json`. Lendo `node_modules/expo-localization/plugin/build/withExpoLocalization.js`, esse plugin, **mesmo sem props**, faz:
+
+1. `allowDynamicLocaleChangesAndroid` assume `true` por padrão, e isso acrescenta `|locale|layoutDirection` a `android:configChanges` da `MainActivity`;
+2. `supportsRTL` assume `true`, e isso escreve `android:supportsRtl="true"` em `<application>`.
+
+> **Correção da Fase 4.** O item 2 não produz mudança efetiva: o manifesto gerado em disco **já** traz `android:supportsRtl="true"`, herdado do template do Expo. O plugin reescreve o mesmo valor. O único efeito real é o item 1. Ver §18.3.
+
+Nenhuma **permissão** é acrescentada. Os dois efeitos são próprios do pacote oficial e coerentes com o escopo aprovado — o primeiro é justamente o que faz a troca de idioma do aparelho não recriar a Activity. **Ressalva de evidência:** foram lidos no código do plugin; **não** foram conferidos em manifesto gerado, porque `expo prebuild` não foi executado nesta fase (P-017). Precisam ser auditados no próximo build, junto com as permissões já verificadas em §14.8.
+
+### 17.6 Verificações executadas
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **23 suítes, 246 testes, todos passando** (9,2 s) |
+| `npx expo install --check` | *Dependencies are up to date* |
+| `npm run licenses:generate` | 18 dependências diretas, todas com licença declarada |
+
+Suítes novas: `retranslate.test.ts` (motor), `preferences-resolve.test.ts`, `preferences-storage.test.ts`, `preferences-context.test.tsx`, `preferences-system-locale.test.tsx`, `licenses.test.ts`, `settings-screen.test.tsx` e `navigation.test.tsx`. O `jest.setup.js` substitui o AsyncStorage pelo mock oficial do pacote e fixa `expo-localization` em `pt-BR`, para que a suíte não dependa do idioma da máquina (TECHNICAL.md §10).
+
+**`navigation.test.tsx` usa o roteador real** (`renderRouter`, de `expo-router/testing-library`) sobre a árvore de `app/`, inclusive o layout raiz com os provedores reais. É onde os critérios de conclusão do Prompt 03 são exercidos de ponta a ponta: conversão preservada na ida e volta das configurações; categoria e unidades preservadas; troca de idioma preservando valor e unidades com o texto reescrito; entrada incompleta e inválida preservadas; tema escolhido chegando à interface renderizada; nenhuma chave de conversão gravada; reinício com as preferências gravadas e o campo de conversão vazio.
+
+`src/features/localization/locale.ts` foi **removido**: era o `pt-BR` provisório de T-020, agora substituído pelas preferências.
+
+### 17.7 Limitações e itens não verificados
+
+- **Nenhum build Android foi executado**, e o projeto gerado `android/` antecede **seis** dependências nativas acumuladas desde o último build (§14.7.1). P-017, cujo alcance real está precisado em §18.3: os módulos são resolvidos por autolinking no build; o que depende de `prebuild` são os efeitos dos *config plugins*.
+- **Sem validação em dispositivo ou emulador.** Não foram observados: o tema escuro e claro em tela real, o contraste das duas paletas, a troca de tema e de idioma em execução, o cabeçalho nativo da tela de configurações (título e botão voltar — que os testes **não** alcançam, porque são configurados como propriedades do cabeçalho nativo), o TalkBack lendo os controles de opção e o comportamento do teclado.
+- **A política de privacidade é texto provisório** quanto à redação final: descreve o comportamento implementado, mas precisa ser revalidada em REL-006 contra o comportamento final e contra a declaração publicada na loja.
+- **As licenças cobrem apenas as dependências diretas de produção** (T-026). As transitivas — cerca de 1.300 pacotes — não estão listadas.
+- **A revisão visual da Fase 2 continua pendente** (UI-011 `IN_PROGRESS`), e a Fase 3 acrescenta telas a essa mesma pendência.
+
+## 18. Auditoria integrada — Fase 4
+
+Esta seção registra o que foi **executado e medido** na auditoria, os defeitos encontrados e o que o ambiente atual **não** permite verificar. Data de referência: 2026-12-11.
+
+### 18.1 Verificações executadas
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **24 suítes, 253 testes, todos passando** (12,3 s) |
+| `npm run licenses:generate` | 18 dependências diretas, sem divergência em relação ao arquivo versionado |
+
+Além dos comandos, foram feitas verificações por medição direta, descritas em §18.2.
+
+### 18.2 Verificações sem defeito, com a evidência
+
+- **Fatores do catálogo.** As 30 unidades lineares foram conferidas contra a **definição exata** de cada uma, escrita como fração de inteiros (`BigInt`) a partir das referências internacionais, comparando com a divisão IEEE-754 corretamente arredondada do racional. Todas as 30 são o `double` exato da definição — nenhuma diferença de 1 ulp. Os parâmetros afins de temperatura (Celsius `+273,15`, Fahrenheit `32 → 273,15` com inclinação `5/9`, Kelvin na origem) também conferem. Isso é mais forte que §15.3, que verifica **relações** entre unidades e não pegaria um conjunto inteiro deslocado; virou o teste `__tests__/core/catalog-definitions.test.ts`.
+- **Casos extremos.** Entrada não representável em `double` (400 dígitos) e resultado que estoura (10³⁰⁶ km em milímetros) são **sinalizados**, e nunca aparece `NaN` nem infinito. Subnormal (`5e-324`) formata como `4,9406565 × 10⁻³²⁴`. Zero negativo normaliza para `0`. Os limiares de notação científica são exatos nos dois lados: `10⁻⁶` em forma decimal, `10¹²` em científica. O zero absoluto é exato nas três escalas: `−273,15 °C` e `−459,67 °F` convertem, `−273,16 °C` e `−459,68 °F` são recusados.
+- **Parsing.** Agrupamento estrito (`1.234` válido em pt-BR e `1,234` em en; `12.34`, `1.2345` e `1,2,3` recusados), `+` recusado, notação científica recusada (T-017), espaços das pontas ignorados, `-0` normalizado.
+- **Contraste.** 14 pares medidos nos dois temas, pela fórmula de luminância relativa da WCAG. Todos passam: o menor par de **texto** é 5,48:1 (rótulo de cartão não selecionado no tema escuro, mínimo 4,5:1) e o menor de **não-texto** é 4,44:1 (borda de campo no tema claro, mínimo 3:1). As cores dos temas próprios foram as medidas, além das herdadas do Material 3.
+- **Permissões.** Nenhuma das seis dependências nativas acrescentadas nas Fases 2 e 3 declara `uses-permission` — verificado nos manifestos das próprias bibliotecas em `node_modules`, que são a origem das permissões mescladas. As permissões efetivas não devem mudar; a confirmação no manifesto mesclado depende do `prebuild`.
+- **Rede.** Nenhuma chamada de rede no código do projeto (`fetch`, `XMLHttpRequest`, `WebSocket`, `axios`, URLs) e nenhum uso de `Linking`/`openURL`. `expo-updates` continua ausente; as meta-data `expo.modules.updates.*` do manifesto gerado são inertes. `INTERNET` segue bloqueada em `app.json`.
+- **Persistência.** Só `src/features/preferences/storage.ts` toca armazenamento, com as duas chaves de preferência; o teste de integração confirma que nenhuma chave é gravada ao usar a conversão.
+- **Acessibilidade por inspeção.** Todos os controles interativos têm rótulo e papel; categorias e opções expõem estado (`selected`/`checked`); o destino é texto somente leitura com rótulo que descreve o valor; o `Snackbar` do Paper usa `accessibilityLiveRegion="polite"`, então a confirmação de cópia é anunciada. Nenhum texto de interface é literal no código: tudo vem de `strings.ts`.
+- **Código morto.** Nenhum símbolo público do motor deixou de ser usado; nenhum estilo declarado ficou sem referência; sem `console`, `TODO` ou `FIXME`.
+
+### 18.3 Defeitos encontrados e corrigidos
+
+1. **Botão de configurações abaixo do alvo de toque.** `app/index.tsx` não aplicava o alvo de 48 pt que os outros três `IconButton` usam; ficava nos 40 pt do contêiner padrão do Material 3. O estilo foi extraído para `src/components/layout.ts` (`iconButtonTouchTarget`) e passou a valer nos quatro botões de ícone. Guarda de regressão em `main-screen.test.tsx`.
+2. **Título do bottom sheet sem `flexShrink`.** Em React Native um `Text` dentro de uma linha **não** encolhe sozinho (`flexShrink` padrão é 0). Com fonte ampliada, um título longo empurraria o botão de fechar para fora da tela, contra o critério "ausência de corte ou sobreposição de controles" de TESTING.md §7. Guarda de regressão em `unit-sheet.test.tsx`.
+3. **Texto morto.** `selectedUnit` existia em `UiStrings`, em pt-BR e em inglês, sem nenhuma referência: o estado selecionado é exposto por `accessibilityState`, que é a forma correta. Removido.
+4. **`README.md` desatualizado.** Declarava que "nenhuma funcionalidade de produto foi implementada", que o desenvolvimento estava pausado para migração de ambiente, que o build falhava por `MAX_PATH` (P-014, fechada em 2026-12-11) e trazia instruções de Windows. Reescrito para o estado real, incluindo as pendências.
+5. **P-017 descrito de forma exagerada.** A documentação dava a entender que o aplicativo não roda sem `prebuild`. Verificado o mecanismo: os módulos nativos são resolvidos por **autolinking** durante o build do Gradle, que varre `node_modules`; o `prebuild` é necessário para os **efeitos dos config plugins**. Das seis dependências novas, quatro têm plugin (`expo-font` e `expo-asset`, inertes sem props; `expo-localization` e `expo-system-ui`, ativos). O que falta sem um novo `prebuild` é, portanto: o tema automático do `expo-system-ui` (`withAndroidUserInterfaceStyle`) e o `|locale|layoutDirection` do `expo-localization`. A descrição foi corrigida em §17.5, §17.7, `TASKS.md` e `DECISIONS.md`.
+6. **Efeito do plugin do `expo-localization` sobre `supportsRtl`.** §17.5 afirmava que o plugin escreve `android:supportsRtl="true"`; o manifesto em disco já traz esse atributo, herdado do template, de modo que o efeito é nulo. Corrigido em §17.5.
+7. **Contradição interna em `TASKS.md`.** A tabela de pendências do fechamento da Fase 2 ainda dizia P-016 "Aberta", contradizendo a Fase 3, que a fechou. Acrescentada nota de leitura, e `DECISIONS.md` passou a registrar que T-020 foi substituída.
+
+Nenhum defeito de cálculo, parsing, formatação ou persistência foi encontrado: as verificações de §18.2 não apontaram divergência.
+
+### 18.4 Observações sem correção
+
+- **Entrada sintaticamente válida mas não representável** (por exemplo, 400 dígitos) produz a mensagem "Número inválido", e não "Valor fora dos limites". O requisito de PRODUCT.md §5.2 — nunca apresentar `NaN` ou infinito, com erro discreto — é atendido; distinguir os dois casos exigiria mudar o contrato de `ParseStatus`, o que não se justifica sem uma decisão de produto.
+- **`experiments.typedRoutes: true` sem efeito prático hoje.** Os tipos de rota são gerados pelo servidor de desenvolvimento e não existem no repositório (`expo-env.d.ts` e `.expo/types/router.d.ts` ausentes), então as rotas não são verificadas por tipo. Não afeta o produto.
+- **Altura visual dos botões de texto do Paper** (Material 3 usa 40 pt de altura com alvo de 48) não é mensurável sem dispositivo. O `Button` do Paper não declara altura mínima; a altura vem da tipografia mais o padding, e cresce com a fonte ampliada.
+- **Ícones das categorias e ícone do aplicativo** seguem sujeitos a refinamento (P-009 e D-029).
+
+### 18.5 O que o ambiente não permite verificar
+
+Nada abaixo foi executado, por proibição explícita da fase e por falta de infraestrutura (§14.6). Não são resultados: são pendências.
+
+1. `npx expo prebuild --platform android` — regenerar o projeto nativo e **auditar o manifesto mesclado**: permissões efetivas, `configChanges`, `supportsRtl`, `allowBackup` e o `localeConfig`.
+2. Build `debug` e de `release`, e geração do AAB.
+3. Execução em emulador ou aparelho: tema claro e escuro em tela real, contraste percebido, fontes ampliadas, densidades, telas pequenas e grandes, rotação, teclado numérico nativo, gesto de deslizar do bottom sheet, anúncio do TalkBack, confirmação de cópia e persistência das preferências após encerrar o processo.
+4. Cobertura dos glifos sobrescritos da notação científica pela fonte do Android (T-016).
+5. Operação sem rede em aparelho.
+

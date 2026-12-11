@@ -4,6 +4,8 @@ Estados permitidos: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `CANCELLED`.
 
 No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência real.
 
+**Como ler este arquivo.** Cada fase tem uma seção de fechamento com as verificações executadas e uma tabela de pendências. Essas tabelas registram o estado **no momento do fechamento daquela fase**, e por isso podem citar como abertas pendências que fases posteriores fecharam — P-008 e P-016, por exemplo, aparecem abertas na Fase 2 e foram fechadas na Fase 3. O **estado corrente é o da última seção de fechamento**, e o histórico das pendências está em `.ai/decisions/DECISIONS.md`.
+
 ## Etapa documental — Wiki
 
 - [ ] **WIKI-001** Criar a estrutura inicial em `docs/wiki/`.
@@ -42,39 +44,39 @@ No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência 
 
 ## Fase 2 — Interface principal
 
-- [ ] **UI-001** Implementar estrutura visual principal.
-- [ ] **UI-002** Implementar grade de categorias.
-- [ ] **UI-003** Implementar entrada de origem e resultado somente leitura.
-- [ ] **UI-004** Implementar seleção de unidades em bottom sheet.
-- [ ] **UI-005** Implementar mudança de categoria preservando entrada.
-- [ ] **UI-006** Implementar inversão com valor apresentado.
-- [ ] **UI-007** Implementar limpar.
-- [ ] **UI-008** Implementar copiar com unidade e confirmação discreta.
-- [ ] **UI-009** Implementar estados inválidos/incompletos sem modal.
-- [ ] **UI-010** Validar teclado numérico e sinal negativo em temperatura.
-- [ ] **UI-011** Testar acessibilidade, orientação e tamanhos de tela.
+- [x] **UI-001** Implementar estrutura visual principal. — `DONE` (`app/_layout.tsx` com `PaperProvider` e temas MD3; `app/index.tsx` como composição; 1.294 linhas em `app/` e `src/`, fora `src/core`)
+- [x] **UI-002** Implementar grade de categorias. — `DONE` (`src/components/CategoryGrid.tsx` e `categoryIcon.ts`; ícones Material Community Icons por `@expo/vector-icons`, aprovado em T-019)
+- [x] **UI-003** Implementar entrada de origem e resultado somente leitura. — `DONE` (`src/components/ConversionPanel.tsx`; destino é `Text`, não campo de entrada — verificado por teste)
+- [x] **UI-004** Implementar seleção de unidades em bottom sheet. — `DONE` (`src/components/UnitSheet.tsx`; fecha ao tocar fora, ao deslizar para baixo e pelo botão voltar do Android)
+- [x] **UI-005** Implementar mudança de categoria preservando entrada. — `DONE` (ação `change-category` em `src/features/conversion/state.ts`)
+- [x] **UI-006** Implementar inversão com valor apresentado. — `DONE` (ação `invert`; usa `roundForDisplay` e `formatPlainNumber`, conforme D-017 e T-017)
+- [x] **UI-007** Implementar limpar. — `DONE` (ação `clear`; preserva categoria e unidades)
+- [x] **UI-008** Implementar copiar com unidade e confirmação discreta. — `DONE` (`src/features/conversion/clipboard.ts` com `expo-clipboard`, aprovado em T-018; confirmação por `Snackbar`)
+- [x] **UI-009** Implementar estados inválidos/incompletos sem modal. — `DONE` (`errorMessageFor` em `src/features/localization/strings.ts`; mensagem discreta sob os campos, sem modal — D-030)
+- [x] **UI-010** Validar teclado numérico e sinal negativo em temperatura. — `DONE` quanto ao que é verificável aqui: `keyboardType="numeric"` e o controle `+/−` são exercitados por teste. **O teclado efetivo de cada aparelho não foi observado**: não há dispositivo nem emulador no ambiente
+- [ ] **UI-011** Testar acessibilidade, orientação e tamanhos de tela. — `IN_PROGRESS`. Verificado por teste: rótulos acessíveis, estado `selected` das categorias e unidades, alvos de toque de 48 pt no código, um único campo editável e a escolha de layout por dimensões. **Não verificado**: TalkBack, contraste real, fontes ampliadas, densidades e ausência de corte em dispositivo
 
 ## Fase 3 — Configurações e localização
 
-- [ ] **SET-001** Implementar rota/tela de configurações.
-- [ ] **SET-002** Implementar escolha de tema system/light/dark.
-- [ ] **SET-003** Implementar escolha de idioma system/pt-BR/en.
-- [ ] **SET-004** Persistir somente tema e idioma.
-- [ ] **SET-005** Implementar fallback para falha de armazenamento.
-- [ ] **SET-006** Preservar estado temporário ao voltar das configurações.
-- [ ] **SET-007** Garantir troca de idioma sem alterar valor ou unidades.
-- [ ] **SET-008** Testar preferências após reinício.
+- [x] **SET-001** Implementar rota/tela de configurações. — `DONE` (`app/settings.tsx`, com Aparência, Idioma e Sobre; alcançável pelo controle em `app/index.tsx`)
+- [x] **SET-002** Implementar escolha de tema system/light/dark. — `DONE` (`resolveTheme` em `src/features/preferences/resolve.ts`; `expo-system-ui` adotado em T-023, fechando P-016)
+- [x] **SET-003** Implementar escolha de idioma system/pt-BR/en. — `DONE` (`resolveLocale` e `localeFromSystemLanguages`; `expo-localization` adotado em T-022; P-008 fechada em T-024)
+- [x] **SET-004** Persistir somente tema e idioma. — `DONE` (`src/features/preferences/storage.ts`, duas chaves; verificado por teste que nenhuma chave é gravada ao usar a conversão)
+- [x] **SET-005** Implementar fallback para falha de armazenamento. — `DONE` (nenhuma função de `storage.ts` lança; verificado com leitura e gravação falhando)
+- [x] **SET-006** Preservar estado temporário ao voltar das configurações. — `DONE` (provedores acima da pilha, em `app/_layout.tsx`, sem armazenamento; verificado com o roteador real)
+- [x] **SET-007** Garantir troca de idioma sem alterar valor ou unidades. — `DONE` (T-025: o texto é retraduzido pelos separadores; válido preserva valor e dígitos, incompleto continua incompleto, inválido fica inalterado)
+- [x] **SET-008** Testar preferências após reinício. — `DONE` por teste de nova montagem da aplicação (`navigation.test.tsx`): preferências restauradas, conversão vazia (D-022). **Não** verificado em aparelho, nem após encerrar o processo
 
 ## Fase 4 — Auditoria integrada
 
-- [ ] **QA-001** Executar suíte completa de testes.
-- [ ] **QA-002** Revisar regressões de matemática e formatação.
-- [ ] **QA-003** Validar acessibilidade e layouts.
-- [ ] **QA-004** Validar operação offline.
-- [ ] **QA-005** Auditar dependências, permissões e manifesto.
-- [ ] **QA-006** Revisar privacidade e dados persistidos.
-- [ ] **QA-007** Gerar build de produção e testar em dispositivo/emulador.
-- [ ] **QA-008** Resolver bloqueadores e documentar riscos restantes.
+- [x] **QA-001** Executar suíte completa de testes. — `DONE` (24 suítes, 253 testes; typecheck e lint sem erros)
+- [x] **QA-002** Revisar regressões de matemática e formatação. — `DONE` (fatores conferidos contra as definições exatas; casos extremos, limiares e parsing revisados por medição; nenhuma divergência. Ver `.ai/specs/TECHNICAL.md` §18.2)
+- [ ] **QA-003** Validar acessibilidade e layouts. — `IN_PROGRESS`. Verificado por medição e inspeção: contraste dos dois temas (14 pares, todos acima do mínimo), alvos de toque de 48 pt, rótulos, estados e ausência de largura fixa de tela. **Não verificado**: TalkBack, fontes ampliadas, densidades, rotação e corte de texto em aparelho
+- [x] **QA-004** Validar operação offline. — `DONE` quanto ao que é verificável no código: nenhuma chamada de rede, nenhum uso de `Linking`, `expo-updates` ausente, `INTERNET` bloqueada em `app.json` e nenhuma permissão declarada pelas dependências novas. **Não verificado** em aparelho sem rede
+- [ ] **QA-005** Auditar dependências, permissões e manifesto. — `IN_PROGRESS`. Feito: permissões declaradas pelas dependências novas (nenhuma), configuração do `app.json`, dependências e licenças. **Pendente**: conferir o manifesto mesclado depois de um novo `prebuild` (P-017)
+- [x] **QA-006** Revisar privacidade e dados persistidos. — `DONE` (somente tema e idioma são gravados, em duas chaves; nenhuma chave é gravada ao usar a conversão; o texto de privacidade do aplicativo descreve o comportamento implementado)
+- [ ] **QA-007** Gerar build de produção e testar em dispositivo/emulador. — `BLOCKED`: exige `prebuild` e build, que a Fase 4 não executa, e não há emulador, aparelho nem `/dev/kvm` no ambiente
+- [x] **QA-008** Resolver bloqueadores e documentar riscos restantes. — `DONE` (sete defeitos e divergências corrigidos; riscos e validações adiadas registrados em `.ai/specs/TECHNICAL.md` §18.4 e §18.5)
 
 ## Fase 5 — Release
 
@@ -291,6 +293,198 @@ Nove suítes de teste em `__tests__/core/`, descritas em `.ai/specs/TECHNICAL.md
 ### Próximo passo
 
 Fase 2 — interface principal (`UI-001` a `UI-011`), que consumirá `src/core` por `convertInput`, `formatValueWithUnit`, `roundForDisplay` e `formatPlainNumber`. A inversão (D-017) deve usar o valor apresentado, disponível por `roundForDisplay`, e não o valor de precisão plena.
+
+## Fase 2 — Interface principal: CONCLUÍDA — 2026-12-11
+
+`UI-001` a `UI-010` estão `DONE`; `UI-011` está `IN_PROGRESS`, porque a verificação em dispositivo não foi possível. A interface principal foi implementada sobre o motor da Fase 1, que **não** foi alterado.
+
+### Verificações executadas e resultados reais
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **15 suítes, 177 testes, todos passando** (10,1 s) |
+| `npx expo install --check` | *Dependencies are up to date* |
+
+Nenhum build Android foi executado nesta fase. O último build validado continua sendo o de `.ai/specs/TECHNICAL.md` §14.7.1, anterior às dependências nativas acrescentadas aqui.
+
+### O que está implementado
+
+Interface principal em `app/` e `src/` (1.294 linhas, fora `src/core`), sem alterar nenhuma linha do motor:
+
+- `src/theme/palettes.ts` — temas claro e escuro derivados das três cores aprovadas;
+- `src/features/conversion/` — estado com `useReducer` (`state.ts`), ligação com o React (`useConversion.ts`) e cópia (`clipboard.ts`);
+- `src/features/localization/` — idioma ativo por um único ponto (`locale.ts`, `pt-BR` provisório) e textos da interface em pt-BR e en (`strings.ts`);
+- `src/components/` — grade de categorias, botão de unidade, painel de conversão e bottom sheet;
+- `app/index.tsx` — composição da tela; `app/_layout.tsx` — `PaperProvider` com tema do Material 3.
+
+O resultado é **derivado** do texto digitado por `convertInput`; nenhuma regra de conversão, parsing ou formatação foi duplicada na interface.
+
+### O que NÃO está implementado
+
+- Fase 3 — tela de configurações, preferência de tema e de idioma, persistência: nada iniciado. `app/settings.tsx` não existe.
+- Resolução do idioma do sistema (`system`) e o fallback P-008: pertencem a SET-003.
+- Nenhuma persistência de qualquer natureza: o estado da conversão vive apenas enquanto a tela existe.
+
+### Critérios de conclusão do Prompt 02
+
+| Critério | Situação |
+|---|---|
+| Fluxos principais conforme `PRODUCT.md` | Atendido por teste automatizado para todos os fluxos de §5; ver a matriz em `.ai/specs/TESTING.md` §12.1 |
+| Testes relevantes e sem regressões | Atendido — 177 testes passando; as nove suítes do motor continuam passando sem alteração |
+| Visual minimalista azul, Material Design 3 | Atendido em código (temas, componentes do Paper); **não revisado visualmente** |
+| Grade de categorias com ícones | Atendido (T-019) |
+| Bottom sheet com nomes, símbolos e regras de §5.4 | Atendido |
+| Mudança de categoria preservando o valor digitado | Atendido |
+| Inversão usando o valor apresentado | Atendido (D-017) |
+| Limpar e copiar com confirmação discreta | Atendido (T-018) |
+| Estados vazios, transitórios, inválidos e limites | Atendido (D-030) |
+| Sinal negativo em temperatura | Atendido |
+| Adaptação a retrato/paisagem, telas e acessibilidade | **Parcial** — lógica de layout e rótulos verificados por teste; verificação em dispositivo pendente (`UI-011`) |
+| Não implementar configurações nem persistência | Atendido |
+| Não duplicar lógica matemática na UI | Atendido — toda conversão vem de `src/core` |
+| Não alterar o motor sem justificar e testar | Atendido — `src/core` não foi modificado |
+
+### Decisões tomadas nesta fase
+
+T-018 (área de transferência), T-019 (ícones e suas dependências), T-020 (idioma `pt-BR` provisório) e T-021 (inverter desabilitado sem resultado), registradas em `.ai/decisions/DECISIONS.md`.
+
+### Pendências
+
+| ID | Assunto | Situação |
+|---|---|---|
+| P-017 | Build Android com os módulos nativos novos | **Pendente** — `expo-clipboard`, `expo-font` e `expo-asset` exigem `npx expo prebuild` e um build antes de qualquer validação em dispositivo |
+| — | Validação de runtime em dispositivo/emulador | **PENDENTE** — sem infraestrutura no container (§14.6); resolver antes de QA-007 |
+| — | Revisão visual, contraste e TalkBack | **Não executada** — depende de dispositivo; ver `UI-011` |
+| P-009 | Paleta final e detalhes visuais | **Aberta** — temas implementados a partir das três cores aprovadas |
+| P-016 | `userInterfaceStyle` sem efeito sem `expo-system-ui` | **Aberta** — pertence a SET-002 (Fase 3) |
+| P-006 | Valores das tolerâncias numéricas | **Aguarda ratificação** — inalterada desde a Fase 1 |
+
+### Próximo passo
+
+Fase 3 — configurações e localização (`SET-001` a `SET-008`). Ela substitui `getActiveLocale` pela preferência persistida, resolve `system` e o fallback P-008, e troca `useColorScheme` pela preferência de tema. Ao trocar o idioma, o texto digitado precisa ser reescrito a partir do valor (SET-007): o teste em `__tests__/features/conversion-state.test.ts` registra essa costura.
+
+## Fase 3 — Configurações e localização: CONCLUÍDA — 2026-12-11
+
+`SET-001` a `SET-008` estão `DONE`. **A Fase 2 não está integralmente concluída** e continua assim declarada: `UI-011` segue `IN_PROGRESS` e P-017 segue pendente, agora agravada por três dependências nativas novas.
+
+### Pendências da Fase 2 que afetaram esta fase
+
+| Pendência | Como foi tratada aqui |
+|---|---|
+| **UI-011** — verificação em dispositivo pendente | **Não resolvida.** A Fase 3 acrescentou telas e controles a essa mesma pendência; o tema em tela real, o contraste e o TalkBack continuam não observados |
+| **P-017** — `android/` desatualizado | **Agravada.** Subiu de três para **seis** dependências nativas não incorporadas ao projeto gerado |
+| **P-016** — `userInterfaceStyle` sem efeito | **Resolvida** (T-023): `expo-system-ui` instalado |
+| **T-020** — idioma `pt-BR` fixo por `getActiveLocale` | **Substituída.** O módulo foi removido; o idioma vem das preferências. A tabela `en`, antes não usada em execução, passou a ser |
+| **Costura de SET-007** — o texto digitado é específico da localidade | **Fechada** por `retranslateNumber` (T-025), com o teste que antes registrava a costura reescrito para o contrato novo |
+| **P-009** — paleta final | **Aberta.** A preferência de tema foi exercida sobre as paletas atuais |
+| **P-006** — tolerâncias numéricas | **Inalterada**, sem impacto nesta fase |
+
+### Verificações executadas e resultados reais
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **23 suítes, 246 testes, todos passando** (9,2 s) |
+| `npx expo install --check` | *Dependencies are up to date* |
+| `npm run licenses:generate` | 18 dependências diretas, todas com licença declarada |
+
+Nenhum build Android foi executado nesta fase.
+
+### O que está implementado
+
+- `src/features/preferences/` — tipos, resolução, persistência tolerante a falha e o provedor;
+- `src/features/conversion/ConversionContext.tsx` — estado da conversão acima da pilha de navegação;
+- `src/features/about/` — versão do aplicativo e lista de licenças gerada;
+- `src/core/number-format/retranslate.ts` — a única adição ao motor, justificada em `TECHNICAL.md` §17.3;
+- `app/settings.tsx` — Aparência, Idioma e Sobre;
+- `scripts/generate-licenses.mjs` e o script `licenses:generate`;
+- `jest.setup.js` — mocks oficiais de AsyncStorage e `expo-localization` fixado em pt-BR.
+
+### O que NÃO está implementado
+
+- Nada da Fase 4 (auditoria) nem da Fase 5 (publicação).
+- A política de privacidade definitiva: o texto no aplicativo descreve o comportamento implementado, mas precisa de revisão em REL-006.
+- As licenças das dependências transitivas.
+
+### Critérios de conclusão do Prompt 03
+
+| Critério | Situação |
+|---|---|
+| Idioma e tema selecionáveis e persistidos | Atendido — verificado por teste, inclusive a propagação do tema à interface renderizada |
+| Falha de armazenamento não bloqueia o app | Atendido — verificado nas duas direções, com leitura e gravação falhando |
+| Estado de conversão sobrevive à ida e volta das configurações | Atendido — verificado com o roteador real, sem armazenamento envolvido |
+| Mudança de idioma preserva valor e unidades | Atendido — verificado de ponta a ponta, incluindo os estados incompleto e inválido |
+| Nenhum dado de conversão é persistido | Atendido — verificado: nenhuma chave gravada após usar a conversão |
+| Não reinterpretar o número na localidade antiga | Atendido (T-025) |
+| Tela Sobre com versão, política e licenças | Atendido; a redação final da política é da Fase 5 (T-026) |
+| Não introduzir backend ou rede | Atendido — nenhuma dependência de rede; a cópia usa a área de transferência local |
+
+### Pendências
+
+| ID | Assunto | Situação |
+|---|---|---|
+| P-017 | Build Android com os módulos nativos novos | **Pendente e agravada** — seis dependências nativas não incorporadas a `android/`; exige `expo prebuild` e um build |
+| — | Auditoria do manifesto após o `prebuild` | **Pendente** — o plugin do `expo-localization` altera `configChanges` e `supportsRtl`; os efeitos foram lidos no código do plugin, não observados em manifesto gerado (`TECHNICAL.md` §17.5) |
+| — | Validação de runtime em dispositivo/emulador | **PENDENTE** — sem infraestrutura no container (§14.6); resolver antes de QA-007 |
+| — | Revisão visual, contraste e TalkBack | **Não executada** — herda `UI-011` |
+| P-009 | Paleta final e detalhes visuais | **Aberta** |
+| P-006 | Valores das tolerâncias numéricas | **Aguarda ratificação** — inalterada desde a Fase 1 |
+| — | Política de privacidade definitiva | **Pendente** — REL-006 (Fase 5) |
+
+### Próximo passo
+
+Fase 4 — auditoria integrada (`QA-001` a `QA-008`). Ela depende de resolver P-017 antes de QA-007, e a auditoria de manifesto prevista em QA-005 precisa incluir os efeitos do plugin do `expo-localization` registrados em `TECHNICAL.md` §17.5.
+
+## Fase 4 — Auditoria integrada: CONCLUÍDA COM PENDÊNCIAS — 2026-12-11
+
+`QA-001`, `QA-002`, `QA-004`, `QA-006` e `QA-008` estão `DONE`. `QA-003` e `QA-005` estão `IN_PROGRESS` e `QA-007` está `BLOCKED`, porque dependem de aparelho, emulador ou build — atividades que esta fase não executa.
+
+**Nenhuma fase anterior está integralmente concluída**: `UI-011` segue `IN_PROGRESS` e P-017 segue pendente. A auditoria **não** fecha pendências por elas existirem na implementação.
+
+### Verificações executadas e resultados reais
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **24 suítes, 253 testes, todos passando** (12,3 s) |
+| `npm run licenses:generate` | 18 dependências diretas, sem divergência |
+
+Nenhum `prebuild`, build, execução em emulador ou geração de artefato foi executado, conforme a restrição da fase.
+
+### Defeitos encontrados e corrigidos
+
+1. Botão de configurações com alvo de toque de 40 pt, enquanto os outros três botões de ícone usam 48 pt — estilo extraído para `iconButtonTouchTarget` e aplicado aos quatro, com guarda de regressão.
+2. Título do bottom sheet sem `flexShrink`: com fonte ampliada poderia empurrar o botão de fechar para fora da tela — corrigido, com guarda de regressão.
+3. `selectedUnit` em `UiStrings`, em pt-BR e em inglês, sem nenhuma referência — removido.
+4. `README.md` declarando que nenhuma funcionalidade foi implementada, que o desenvolvimento estava pausado e que o build falhava por `MAX_PATH` (P-014, fechada) — reescrito para o estado real.
+5. P-017 descrito como se o aplicativo não rodasse sem `prebuild` — precisado: os módulos são resolvidos por autolinking no build, e o que depende de `prebuild` são os efeitos dos config plugins (`expo-system-ui` e `expo-localization`).
+6. `TECHNICAL.md` §17.5 afirmando que o plugin do `expo-localization` altera `supportsRtl`, quando o manifesto em disco já traz esse atributo — corrigido.
+7. Contradição em `TASKS.md`: a tabela de pendências da Fase 2 dizia P-016 "Aberta", contra a Fase 3 — nota de leitura acrescentada; `DECISIONS.md` passou a registrar que T-020 foi substituída.
+
+### Verificações sem defeito
+
+Fatores das 30 unidades lineares contra as definições exatas; parâmetros afins de temperatura; casos extremos de precisão, estouro e subnormais; limiares de notação científica; zero absoluto; parsing estrito; contraste de 14 pares nos dois temas; permissões declaradas pelas dependências novas (nenhuma); ausência de chamadas de rede; persistência restrita; ausência de código morto.
+
+### Pendências
+
+| ID | Assunto | Situação |
+|---|---|---|
+| P-017 | Build Android com os módulos nativos novos | **Pendente** — alcance precisado em `TECHNICAL.md` §18.3. Exige `prebuild` e build |
+| — | Conferência do manifesto mesclado | **Pendente** — depende de `prebuild`: permissões efetivas, `configChanges`, `supportsRtl`, `allowBackup` e `localeConfig` |
+| — | Validação de runtime em dispositivo/emulador | **PENDENTE** — sem infraestrutura no container; bloqueia QA-007 |
+| — | Revisão visual, contraste percebido e TalkBack | **Não executada** — herda `UI-011` |
+| P-009 | Paleta final e detalhes visuais | **Aberta** |
+| P-006 | Valores das tolerâncias numéricas | **Aguarda ratificação** |
+| — | Política de privacidade definitiva | **Pendente** — REL-006 (Fase 5) |
+| — | Licenças das dependências transitivas | **Pendente** — T-026 restringiu a lista às diretas |
+
+### Próximo passo
+
+Resolver P-017 em etapa própria e autorizada: executar `npx expo prebuild --platform android` seguindo `.ai/specs/TECHNICAL.md` §14.11, rodar o build, auditar o manifesto mesclado e então executar QA-007 com aparelho ou emulador. A Fase 5 (publicação) depende disso.
 
 ## Regras de atualização
 
