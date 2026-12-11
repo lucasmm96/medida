@@ -298,3 +298,124 @@ Permanecem sem verificação, exatamente como em §12.2 e §13.2, e não podem s
 - a conferência do manifesto mesclado depois de um novo `prebuild` (P-017).
 
 Os itens de §9 que dependem de build seguem bloqueados por P-017.
+
+## 15. Estado da integração nativa — GitHub Codespaces (2026-12-11)
+
+`prebuild`, build Debug e auditoria do manifesto mesclado foram executados no GitHub Codespaces. **Isto não é a Fase 5** e não autoriza publicação. Evidências completas em `.ai/specs/TECHNICAL.md` §19.
+
+### 15.1 Comandos executados
+
+| Comando | Resultado |
+|---|---|
+| `npx expo prebuild --platform android` | exit 0, 9 s, `package.json` inalterado |
+| `./gradlew help` | versões efetivas: buildTools 37.0.0, minSdk 24, compileSdk 37, targetSdk 36, ndk 27.1.12297006, kotlin 2.2.10, ksp 2.2.10-2.0.2 |
+| `./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain` | **`BUILD SUCCESSFUL`** na 3ª tentativa, exit 0, 14m19s |
+| `./gradlew :app:processReleaseManifest` | exit 0, 1m34s — manifesto mesclado de release para auditoria |
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **24 suítes, 253 testes, todos passando** (12,3 s) |
+| `npx expo install --check` | *Dependencies are up to date* |
+
+### 15.2 O que passou a estar verificado
+
+- **P-017 — resolvida no escopo Debug/arm64-v8a.** Os seis módulos nativos das Fases 2 e 3 entram no build por autolinking e o APK é gerado.
+- **Efeitos dos config plugins, observados em manifesto gerado** (antes só lidos no código do plugin): `|locale|layoutDirection` em `android:configChanges`, `expo_system_ui_user_interface_style=automatic`, `supportsRtl=true`, ausência de `localeConfig`.
+- **Permissões efetivas** nos manifestos mesclados das duas variantes: idênticas a §14.8.3. `INTERNET`, `VIBRATE`, `READ_EXTERNAL_STORAGE` e `WRITE_EXTERNAL_STORAGE` ausentes nas duas; `SYSTEM_ALERT_WINDOW` e `ACCESS_LOCAL_NETWORK` apenas em `debug`; `allowBackup=false` nas duas.
+- **Artefato**: APK `arm64-v8a` somente, 24 bibliotecas nativas, `unzip -t` sem erro, `applicationId`/versão/SDKs/`allowBackup` lidos do próprio APK.
+
+### 15.3 O que segue **não** verificado
+
+Nada abaixo pode ser declarado como atendido.
+
+- **§7 — execução em dispositivo ou emulador:** TalkBack, contraste percebido, fontes ampliadas, densidades, telas pequenas e grandes, rotação, teclado numérico, gesto de deslizar do bottom sheet, anúncio da confirmação de cópia e preferências após encerrar o processo. O APK **não foi instalado nem executado**.
+- **§8 — operação sem rede em aparelho.**
+- **§9 — build de produção (release) e AAB:** não executados; a etapa os proíbe. O build validado é **Debug**.
+- **Tema claro e escuro em tela real** (herda `UI-011`).
+- **Compatibilidade em execução do React Native Paper 5.15.5** com RN 0.88.2 + New Architecture: o Paper não tem código nativo, então o build **não** a verifica; depende de execução.
+- **Cobertura dos glifos sobrescritos da notação científica** pela fonte do Android (T-016).
+- **Build de quatro ABIs neste ambiente** — não tentado, por limite da etapa e por inviabilidade com 2 vCPU e sem swap.
+
+### 15.4 Riscos medidos que afetam a validação
+
+- **Sem swap, 2 vCPU, ~1 GB de memória consumida pelo editor.** O build Debug de uma ABI **falhou duas vezes** com o daemon do Gradle sendo terminado (§19.7); a causa não foi estabelecida. O build de quatro ABIs **não é viável** neste ambiente.
+- **Toolchain em `/tmp`, efêmera:** some em *rebuild* do Codespaces.
+
+## 16. Medições de build no Codespaces (2026-12-11)
+
+Complementa §15. Nenhuma linha de código foi alterada entre as medições; os números de §16 não substituem os de §15. Detalhamento e mapa de armazenamento em `.ai/specs/TECHNICAL.md` §20.
+
+### 16.1 Comandos e resultados
+
+Comando idêntico em todas as execuções: `./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain`.
+
+| Execução | Natureza | Duração | Tarefas | Memória disp. mínima | Disco | Resultado |
+|---|---|---:|---|---:|---:|---|
+| Tentativa 1 | frio | 169 s | — | 980 MB | +2,0 GB | daemon terminado |
+| Tentativa 2 | frio | 335 s | — | 1.007 MB | +0,2 GB | daemon terminado |
+| Tentativa 3 | frio | 860 s | 328 (135 exec.) | 1.848 MB | −4,5 GB | `BUILD SUCCESSFUL` |
+| Incremental 1 | sem alteração | **103 s** | 328 (21 exec., 307 up-to-date) | 3.727 MB | ~0 | `BUILD SUCCESSFUL` |
+| Incremental 2 | sem alteração | **51 s** | 328 (21 exec., 307 up-to-date) | 3.519 MB | ~0 | `BUILD SUCCESSFUL` |
+
+### 16.2 O que as medições incrementais estabelecem
+
+- O build incremental **sem alteração de código** leva **51–103 s**, contra **860 s** do frio — fator de ~10×.
+- Ele **não consome disco** (7.122 → 7.123 MB livres) e **não regera o APK**: tamanho (78.493.227 bytes), SHA-256 (`856783a5…bc6c`) e carimbo de tempo (21:52) permaneceram idênticos nas duas medições.
+- **21 tarefas executam mesmo sem alteração** (verificação de versão do React Native e do Worklets, `preBuild`, `generateInlineModules`) — é o piso de qualquer invocação.
+- As duas medições **concordam** em contagem de tarefas e ordem de grandeza da duração: o build é estável quando não há trabalho pendente.
+
+### 16.3 O que **não** está estabelecido
+
+- **Build após alteração em `src/` ou `app/`**: não medido. Recompila Kotlin/Java e reempacota, sem tocar no nativo — o tempo é desconhecido.
+- **Build após `prebuild` ou `npm ci`**: não medido; é o caminho frio (§15.3), de ~14 min.
+- **Recuperação após rebuild do Codespace**: não medida — exigiria reconstruir o ambiente. O que sobrevive a rebuild é inferido da documentação oficial, não observado (`TECHNICAL.md` §20.4).
+- **Build de quatro ABIs**: não executado, por limite da etapa.
+- **Validação em dispositivo ou emulador**: continua não executada. Nada de §15.3 mudou.
+
+## 17. Procedimento de build e medições de referência
+
+Regras permanentes em `CLAUDE.md` §8. Scripts em `TECHNICAL.md` §21. Esta seção é o procedimento operacional.
+
+### 17.1 Preparação de sessão
+
+```bash
+# somente se a toolchain estiver ausente ou incompleta
+bash scripts/setup-android-toolchain.sh --confirm-sdk-license
+
+source /tmp/medida-toolchain/env.sh
+bash scripts/verify-android-env.sh          # tratar qualquer [ERRO] antes de compilar
+```
+
+### 17.2 Build incremental (fluxo padrão)
+
+```bash
+cd android
+./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain
+```
+
+Antes: confirmar que não há build ativo e registrar memória e disco. **Não** executar `./gradlew --stop` com daemons saudáveis.
+
+Registrar, ao final: duração, tarefas executadas e UP-TO-DATE, tamanho do APK, disco antes/depois e memória mínima disponível.
+
+### 17.3 Medições de referência (Codespaces, 2026-12-11)
+
+| Natureza | Duração | Tarefas | Memória disp. mínima | Disco |
+|---|---:|---|---:|---:|
+| **Frio** — uma ABI, tudo do zero | **860 s** | 328 (135 exec.) | 1.848 MB | −4,5 GB |
+| **Incremental** — sem alteração | **103 s** | 328 (21 exec., 307 up-to-date) | 3.727 MB | ~0 |
+| **Incremental** — sem alteração (repetição) | **51 s** | 328 (21 exec., 307 up-to-date) | 3.519 MB | ~0 |
+
+O incremental **não regera o APK** quando nada muda: tamanho, SHA-256 e carimbo de tempo permanecem idênticos. **21 tarefas executam sempre** — é o piso de qualquer invocação.
+
+### 17.4 Build frio (excepcional)
+
+Só após confirmar a necessidade e identificar qual operação invalidou os caches. Antes de iniciar: espaço, memória, ausência de build ativo, e `./gradlew --stop` **se** não houver build ativo e houver motivo. Durante: monitorar memória e `/proc/pressure/memory`; se a memória disponível se aproximar de 1 GB, avaliar interrupção controlada e preservar os logs. Depois: validar o artefato (código de saída, `unzip -t`, ABIs, identificador, tamanho, SHA-256).
+
+**Não atribuir falhas a OOM sem evidência** — ver `TECHNICAL.md` §19.7.
+
+### 17.5 Limites destas medições
+
+- Build após alteração em `src/`/`app/`: **não medido**.
+- Recuperação após rebuild do Codespaces: **não medida**.
+- Build de quatro ABIs: **não executado** neste ambiente.
+- Validação em dispositivo ou emulador: **não executada**.
+- Os números valem para este Codespace (`basicLinux32gb`). Não extrapolar para outra máquina.

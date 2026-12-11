@@ -24,7 +24,7 @@ No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência 
 - [x] **SETUP-005** Configurar lint, TypeScript e testes. — `DONE` (executados sem erros)
 - [x] **SETUP-006** Confirmar Android API 24 e orientação retrato/paisagem. — `DONE` (`minSdk` 24; `screenOrientation` `unspecified`)
 - [x] **SETUP-007** Inspecionar manifesto, permissões e dependências. — `DONE` (auditoria em `.ai/specs/TECHNICAL.md` §14.8.1; as cinco permissões desnecessárias foram bloqueadas e `allowBackup=false` definido, conforme T-008/T-009/T-010. Verificado nos manifestos mesclados das duas variantes e no APK)
-- [x] **SETUP-008** Gerar e executar build Android inicial. — `DONE` em 2026-12-11 no Workspace Coder (Linux): `CMAKE_BUILD_PARALLEL_LEVEL=4 ./gradlew assembleDebug --max-workers=4 --console=plain` → `BUILD SUCCESSFUL` em 9m32s, exit code 0, APK gerado e inspecionado (evidência em `.ai/specs/TECHNICAL.md` §14.7.1). O bloqueador `MAX_PATH` do Windows (P-014) não se manifesta no Linux.
+- [x] **SETUP-008** Gerar e executar build Android inicial. — `DONE` em 2026-12-11 no Workspace Coder (Linux): `CMAKE_BUILD_PARALLEL_LEVEL=4 ./gradlew assembleDebug --max-workers=4 --console=plain` → `BUILD SUCCESSFUL` em 9m32s, exit code 0, APK gerado e inspecionado (evidência em `.ai/specs/TECHNICAL.md` §14.7.1). O bloqueador `MAX_PATH` do Windows (P-014) não se manifesta no Linux. **Revalidado no GitHub Codespaces** em 2026-12-11 com um build Debug de uma ABI (`TECHNICAL.md` §19.7).
 - [x] **SETUP-009** Atualizar documentação com versões e comandos efetivos. — `DONE`
 
 ## Fase 1 — Motor de conversão
@@ -73,7 +73,7 @@ No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência 
 - [x] **QA-002** Revisar regressões de matemática e formatação. — `DONE` (fatores conferidos contra as definições exatas; casos extremos, limiares e parsing revisados por medição; nenhuma divergência. Ver `.ai/specs/TECHNICAL.md` §18.2)
 - [ ] **QA-003** Validar acessibilidade e layouts. — `IN_PROGRESS`. Verificado por medição e inspeção: contraste dos dois temas (14 pares, todos acima do mínimo), alvos de toque de 48 pt, rótulos, estados e ausência de largura fixa de tela. **Não verificado**: TalkBack, fontes ampliadas, densidades, rotação e corte de texto em aparelho
 - [x] **QA-004** Validar operação offline. — `DONE` quanto ao que é verificável no código: nenhuma chamada de rede, nenhum uso de `Linking`, `expo-updates` ausente, `INTERNET` bloqueada em `app.json` e nenhuma permissão declarada pelas dependências novas. **Não verificado** em aparelho sem rede
-- [ ] **QA-005** Auditar dependências, permissões e manifesto. — `IN_PROGRESS`. Feito: permissões declaradas pelas dependências novas (nenhuma), configuração do `app.json`, dependências e licenças. **Pendente**: conferir o manifesto mesclado depois de um novo `prebuild` (P-017)
+- [x] **QA-005** Auditar dependências, permissões e manifesto. — `DONE` em 2026-12-11: além das permissões declaradas pelas dependências novas (nenhuma), da configuração do `app.json`, das dependências e das licenças, o **manifesto mesclado** foi conferido após novo `prebuild`, nas variantes `debug` e `release` (`.ai/specs/TECHNICAL.md` §19.6). Permissões efetivas idênticas a §14.8.3; efeitos dos config plugins do `expo-localization` e do `expo-system-ui` confirmados em manifesto gerado; `localeConfig` ausente
 - [x] **QA-006** Revisar privacidade e dados persistidos. — `DONE` (somente tema e idioma são gravados, em duas chaves; nenhuma chave é gravada ao usar a conversão; o texto de privacidade do aplicativo descreve o comportamento implementado)
 - [ ] **QA-007** Gerar build de produção e testar em dispositivo/emulador. — `BLOCKED`: exige `prebuild` e build, que a Fase 4 não executa, e não há emulador, aparelho nem `/dev/kvm` no ambiente
 - [x] **QA-008** Resolver bloqueadores e documentar riscos restantes. — `DONE` (sete defeitos e divergências corrigidos; riscos e validações adiadas registrados em `.ai/specs/TECHNICAL.md` §18.4 e §18.5)
@@ -485,6 +485,167 @@ Fatores das 30 unidades lineares contra as definições exatas; parâmetros afin
 ### Próximo passo
 
 Resolver P-017 em etapa própria e autorizada: executar `npx expo prebuild --platform android` seguindo `.ai/specs/TECHNICAL.md` §14.11, rodar o build, auditar o manifesto mesclado e então executar QA-007 com aparelho ou emulador. A Fase 5 (publicação) depende disso.
+
+## Integração nativa no GitHub Codespaces — 2026-12-11
+
+Etapa própria e autorizada. **Não é a Fase 5** e não autoriza publicação. Resolve **P-017 no escopo Debug/arm64-v8a**. Evidências completas em `.ai/specs/TECHNICAL.md` §19 e `.ai/specs/TESTING.md` §15.
+
+### Verificações executadas e resultados reais
+
+| Comando | Resultado |
+|---|---|
+| `npx expo prebuild --platform android` | exit 0, **9 s**, `package.json` inalterado |
+| `./gradlew help` | buildTools 37.0.0, minSdk 24, compileSdk 37, targetSdk 36, ndk 27.1.12297006, kotlin 2.2.10, ksp 2.2.10-2.0.2 |
+| `./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain` | **`BUILD SUCCESSFUL`**, exit 0, **14m19s** (3ª tentativa) |
+| `./gradlew :app:processReleaseManifest` | exit 0 — manifesto mesclado de `release` para auditoria |
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **24 suítes, 253 testes, todos passando** (12,3 s) |
+| `npx expo install --check` | *Dependencies are up to date* |
+
+### Build Debug — evidência
+
+| Item | Valor |
+|---|---|
+| Comando | `./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain` |
+| Resultado | `BUILD SUCCESSFUL` (exit code 0) na 3ª tentativa |
+| Tarefas | 328: 135 executadas, 193 já atualizadas |
+| Duração | 14m19s (860 s) |
+| APK | `android/app/build/outputs/apk/debug/app-debug.apk` |
+| Tamanho | 78.493.227 bytes (~74,9 MiB) |
+| SHA-256 | `856783a5f1c64b99dce4471632d225eac3a9ff58f7c53b29217c56b9a3d1bc6c` |
+| ABI empacotada | **somente `arm64-v8a`** |
+| Bibliotecas nativas / dex | 24 / 20 |
+| `applicationId` | `io.github.lucasmm96.medida` |
+| `versionCode` / `versionName` | 1 / `1.0.0` |
+| `compileSdk` / `targetSdk` / `minSdk` | 37 / 36 / 24 |
+| `allowBackup` | `false` |
+| Erros | nenhum |
+| Recursos | memória disponível mínima 1.848 MB de 7.942 MB; **0 swap**; maior JVM 1.613 MB; PSI CPU até 97,7%; disco −6,7 GB |
+
+### Tentativas 1 e 2 — falhas e o que foi apurado
+
+O mesmo comando falhou duas vezes antes de concluir, sempre com o daemon do Gradle terminado no meio do build (`Gradle build daemon disappeared unexpectedly`), em 169 s e 335 s. Apurado: **nenhum** OOM no kernel, `oom_kill` do cgroup = 0, **nenhum** `hs_err_pid*.log`, **nenhum** `OutOfMemoryError`; o daemon saiu por *shutdown hook*. **A causa não foi estabelecida e não deve ser preenchida por inferência** (`TECHNICAL.md` §19.7). O que mudou na 3ª tentativa: **não havia daemons residentes** — o item 3 de §14.11.5 (`./gradlew --stop`) foi aplicado.
+
+### Pendências
+
+| ID | Assunto | Situação |
+|---|---|---|
+| P-017 | Build Android com os módulos nativos novos | **Resolvida no escopo Debug/arm64-v8a** — `prebuild`, build e auditoria do manifesto mesclado executados |
+| — | Conferência do manifesto mesclado | **Feita** — permissões, `configChanges`, `supportsRtl`, `allowBackup` e ausência de `localeConfig`, nas duas variantes |
+| — | Build de release, AAB e assinatura | **Não executados** — pertencem à Fase 5 e estão fora do limite da etapa |
+| — | **Validação de runtime em dispositivo/emulador** | **PENDENTE** — o APK não foi instalado nem executado; sem aparelho, emulador ou `/dev/kvm` |
+| — | Causa da morte do daemon do Gradle nas tentativas 1 e 2 | **Não estabelecida** |
+| — | Pico de RSS dos processos nativos no Codespaces | **Não medido** — defeito do amostrador |
+| — | Ganho de um build frio de uma ABI (§14.11.7) | **Segue não medido** para o Coder — a medição do Codespaces é de outra máquina, sem comparação com quatro ABIs |
+| — | Toolchain Android em área efêmera (`/tmp`) | **Pendente** — some em *rebuild*; local definitivo não decidido |
+| P-009 | Paleta final e detalhes visuais | **Aberta** |
+| P-006 | Valores das tolerâncias numéricas | **Aguarda ratificação** |
+
+### Próximo passo
+
+`QA-007` — executar o aplicativo em aparelho ou emulador e cumprir o restante de §7 e §8 de `TESTING.md`. Ela **segue bloqueada**: exige infraestrutura de execução que este ambiente não tem, e o build de release/AAB pertence à Fase 5.
+
+## Estabilização do ambiente GitHub Codespaces — 2026-12-11
+
+Etapa de auditoria e medição. **Não é a Fase 5.** Nada foi movido, apagado ou reconfigurado: as mudanças são documentais. Diagnóstico completo em `.ai/specs/TECHNICAL.md` §20 e `.ai/specs/TESTING.md` §16.
+
+### Auditoria de armazenamento
+
+Achado estrutural: `/` e `/workspaces` **não são volumes independentes** — vivem no mesmo dispositivo `/dev/loop4` (32 GB), junto com os dados do Docker. O `df` de um é o `df` do outro. Corrige a leitura de `TECHNICAL.md` §19.8, que atribuiu 6,7 GB a "`/workspaces`".
+
+Origem do consumo do build frio (~7,8 GB medidos por diretório; queda de 6,7 GB em `df` — diferença de ~1,1 GB **não reconciliada**):
+
+| Componente | Delta | Onde |
+|---|---:|---|
+| `~/.gradle` (transforms 3,1 GB + artefatos 1,1 GB) | +3,1 GB | overlay → loop4 |
+| Saídas nativas em `node_modules/*/android/` | +3,4 GB | `/workspaces` → loop4 |
+| `android/app/build` + `.cxx` | +1,3 GB | `/workspaces` → loop4 |
+
+`node_modules` tem 4,1 GB, dos quais **3,44 GB são saída de compilação nativa** gravada dentro dos pacotes — e que **sobrevive a rebuild**, por estar em `/workspaces`.
+
+### Medições de build
+
+| Execução | Natureza | Duração | Tarefas | Memória disp. mínima |
+|---|---|---:|---|---:|
+| Frio (tentativa 3) | frio | 860 s | 328 (135 exec.) | 1.848 MB |
+| **Incremental 1** | sem alteração | **103 s** | 328 (21 exec., 307 up-to-date) | 3.727 MB |
+| **Incremental 2** | sem alteração | **51 s** | 328 (21 exec., 307 up-to-date) | 3.519 MB |
+
+O incremental **não consome disco** e **não regera o APK** (tamanho, SHA-256 e carimbo idênticos). **21 tarefas executam sempre** — piso de qualquer invocação. **Não medido:** build após alteração em `src/`/`app/`, e recuperação após rebuild.
+
+### Capacidade da máquina
+
+`basicLinux32gb` — 2 CPUs, 8 GiB, 32 GiB de armazenamento (lido da API do GitHub). O frio é limitado por **CPU** (PSI até 97,7%), não por memória. **Recomendação:** manter 2 núcleos no uso cotidiano (~1 min de incremental não justifica dobrar o custo/hora) e considerar máquina maior apenas para builds frios, que são raros. Mais núcleos aumentam o paralelismo do ninja e, com ele, o pico de memória. **Não é possível afirmar** que uma máquina maior resolveria o desaparecimento do daemon: a causa não foi estabelecida.
+
+### Pendências que exigem decisão
+
+| # | Assunto | Situação |
+|---|---|---|
+| 1 | Onde manter a toolchain de forma persistente | **Aguarda decisão** — recomendação: manter em `/tmp` com script de bootstrap (`TECHNICAL.md` §20.7) |
+| 2 | Criar `.devcontainer/devcontainer.json` e script de bootstrap | **Aguarda decisão** — mudança estrutural, não implementada |
+| 3 | Mover `GRADLE_USER_HOME` para `/tmp` (libera 4,5 GB em loop4) | **Aguarda decisão** — troca espaço por re-download após rebuild |
+| 4 | Causa do desaparecimento do daemon nas tentativas frias | **Não estabelecida** |
+| 5 | Tempo de build após alteração em `src/`/`app/` | **Não medido** |
+| 6 | Diferença de ~1,1 GB entre medições e `df` | **Não reconciliada** |
+
+**Classificação do ambiente: FUNCIONAL, MAS COM LIMITAÇÕES OPERACIONAIS.** Não é declarado pronto para release.
+
+## Automação e política permanente do ambiente — 2026-12-11
+
+Etapa de automação. **Não é a Fase 5.** Documentação em `TECHNICAL.md` §21 e `TESTING.md` §17; política permanente em `CLAUDE.md` §8.
+
+### Scripts criados
+
+| Caminho | Função |
+|---|---|
+| `scripts/setup-android-toolchain.sh` | Reconstrói a toolchain em `/tmp/medida-toolchain` nas versões de `TECHNICAL.md` §19.1 e gera o `env.sh`. Idempotente, com checksums oficiais e portão de licença |
+| `scripts/verify-android-env.sh` | Verificação de prontidão, **somente leitura**: toolchain, projeto, artefatos nativos, recursos e processos |
+
+Códigos de saída do bootstrap: `0` sucesso · `1` validação/checksum/versão · `2` argumento inválido · `3` licença não confirmada. Da verificação: `0` sem ERRO · `1` com ERRO.
+
+### Validações executadas
+
+| Cenário | Resultado |
+|---|---|
+| Sintaxe (`bash -n`) | ambas OK |
+| Permissões de execução | `-rwxrwxrwx` |
+| Verificação no ambiente real | 29 OK, 2 AVISO (sessão sem `env.sh` carregado), **0 ERRO**, exit 0 |
+| Bootstrap com a toolchain completa (idempotência) | 4 `[PRONTO]`, **0 downloads**, 3–4 s, exit 0 |
+| Reexecução do bootstrap | idem — nenhuma alteração |
+| `--help` / argumento inválido | exit 0 / exit 2 com mensagem |
+| Toolchain ausente (raiz de teste) | baixou, **verificou checksums**, extraiu, gerou `env.sh`, parou no portão de licença — 12 s |
+| Arquivo local íntegro | `[PRONTO] arquivo local íntegro` — **não** rebaixou |
+| Arquivo local corrompido | `[AVISO] arquivo local divergente`, rebaixou e reverificou |
+| Portão de licença sem `--confirm-sdk-license` | exit 3, **nada instalado** |
+| JDK presente com versão inesperada | exit 1, **não sobrescreveu** |
+
+As raízes de teste foram removidas; a toolchain real não foi tocada.
+
+### Medições de referência
+
+| Natureza | Duração | Tarefas | Memória disp. mínima |
+|---|---:|---|---:|
+| Frio (uma ABI) | 860 s | 328 (135 exec.) | 1.848 MB |
+| Incremental, sem alteração | 103 s / 51 s / **49 s** | 328 (21 exec., 307 up-to-date) | 3.399–3.727 MB |
+
+As três medições incrementais — duas antes e uma **depois** dos scripts — concordam, e o APK permaneceu idêntico (78.493.227 bytes, SHA-256 `856783a5…bc6c`, carimbo 21:52). Os scripts não prejudicaram o estado existente.
+
+### Política permanente registrada em `CLAUDE.md` §8
+
+Build incremental é o fluxo padrão; build frio é excepcional; caches nativos são ativos valiosos; operações destrutivas exigem diagnóstico e autorização; builds concorrentes são proibidos; a capacidade limitada do Codespaces deve ser considerada; a recuperação da toolchain usa os scripts versionados; relatar medições, não impressões.
+
+### Pendências
+
+| # | Assunto | Situação |
+|---|---|---|
+| 1 | Bootstrap com `--confirm-sdk-license` de ponta a ponta | **Não executado** — provocaria reinstalação completa; a etapa proíbe |
+| 2 | Tempo de build após alteração em `src/`/`app/` | **Não medido** |
+| 3 | Recuperação real após rebuild do Codespaces | **Não medida** |
+| 4 | Causa do desaparecimento do daemon nos builds frios | **Não estabelecida** |
+| 5 | `.devcontainer` | **Não criado**, conforme decisão aprovada |
+
+**Classificação: ESTABILIZAÇÃO CONCLUÍDA**, com as ressalvas acima.
 
 ## Regras de atualização
 

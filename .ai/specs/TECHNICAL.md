@@ -1165,3 +1165,454 @@ Nada abaixo foi executado, por proibição explícita da fase e por falta de inf
 4. Cobertura dos glifos sobrescritos da notação científica pela fonte do Android (T-016).
 5. Operação sem rede em aparelho.
 
+## 19. Ambiente GitHub Codespaces — integração nativa e primeiro build
+
+Data de referência: **2026-12-11**. Esta seção registra o que foi **executado e medido** no GitHub Codespaces, ambiente **distinto** do Workspace Coder de §14. Onde os dois divergem, os números daqui **não substituem** os de §14 — são de outra máquina.
+
+> **Persistência.** A toolchain Android está em `/tmp/medida-toolchain`, área **efêmera**. Em *rebuild* do Codespaces, apenas `/workspaces` é preservado (documentação oficial do GitHub: *"changes you have made outside the `/workspaces` directory are cleared"*). Stop/start preserva o filesystem do container.
+
+### 19.1 Ferramentas instaladas e caminhos
+
+| Ferramenta | Versão | Caminho |
+|---|---|---|
+| JDK (Temurin, LTS) | **17.0.21.1+2** | `/tmp/medida-toolchain/jdk-17.0.21.1+2` |
+| Android cmdline-tools | build **17093898** (Pkg.Revision 24.0) | `$ANDROID_HOME/cmdline-tools/latest` |
+| platform-tools | **37.0.3** | `$ANDROID_HOME/platform-tools` |
+| platforms | **android-36**, **android-37.0** | `$ANDROID_HOME/platforms` |
+| build-tools | **36.0.0**, **37.0.0** | `$ANDROID_HOME/build-tools` |
+| NDK | **27.1.12297006** | `$ANDROID_HOME/ndk` |
+| CMake (do SDK) | **3.22.1** (o selecionado pelo build) e **3.30.5** | `$ANDROID_HOME/cmake` |
+| Ninja (do pacote CMake) | **1.10.2** nas duas versões | `$ANDROID_HOME/cmake/<versão>/bin/ninja` |
+| Node.js / npm | 24.22.2 / 11.19.1 | imagem `devcontainers/universal` |
+
+Integridade dos downloads conferida: JDK sha256 `0b0ac5ea…f7b4` contra a API do Adoptium; cmdline-tools sha1 `004febf4…9652` contra o `repository2-3.xml` do Google. Os JDK 21 e 25 do sdkman foram **mantidos**.
+
+Node 24.22.2 **não** é o 26.15.0 do Coder (§14.1), mas está dentro do campo `engines` de `react-native@0.88.2` e `expo@58.1.2` — `^22.13.0 || ^24.3.0 || >= 26.0.0`.
+
+### 19.2 Variáveis de ambiente da sessão
+
+`/tmp/medida-toolchain/env.sh`, aplicado por `source`. **Não** foram alterados `.bashrc`, `.profile` ou dotfiles:
+
+```
+JAVA_HOME=/tmp/medida-toolchain/jdk-17.0.21.1+2
+ANDROID_HOME=ANDROID_SDK_ROOT=/tmp/medida-toolchain/android-sdk
+PATH += $JAVA_HOME/bin : $ANDROID_HOME/cmdline-tools/latest/bin : $ANDROID_HOME/platform-tools
+```
+
+O `java` do shell de login continua sendo o 25 do sdkman; o JDK 17 vale apenas nas sessões que fazem `source`.
+
+### 19.3 CMake 3.22.1
+
+`cmake;3.22.1` foi instalado **ao lado** de 3.30.5, que foi preservado. Foi o **3.22.1** que o build selecionou, confirmado em `android/app/.cxx/Debug/3z6p4m6y/arm64-v8a/CMakeCache.txt`:
+
+```
+CMAKE_COMMAND:INTERNAL=…/android-sdk/cmake/3.22.1/bin/cmake
+CMAKE_MAKE_PROGRAM:UNINITIALIZED=…/android-sdk/cmake/3.22.1/bin/ninja
+ANDROID_NDK:UNINITIALIZED=…/android-sdk/ndk/27.1.12297006
+CMAKE_ANDROID_ARCH_ABI:UNINITIALIZED=arm64-v8a
+```
+
+A instalação era **necessária**, não redundante: é a versão que o AGP pede neste projeto (§14.1, §14.5).
+
+### 19.4 Prebuild
+
+`npx expo prebuild --platform android` — exit **0**, **9 s**, `package.json` **inalterado**. `android/` é ignorado pelo Git (`.gitignore:14`), conforme a Continuous Native Generation.
+
+### 19.5 Configuração nativa efetiva
+
+Saída de `./gradlew help` (exit 0; 5m14s com cache frio):
+
+```
+[ExpoRootProject] Using the following versions:
+  - buildTools: 37.0.0   - minSdk: 24       - compileSdk: 37
+  - targetSdk: 36        - ndk: 27.1.12297006
+  - kotlin: 2.2.10       - ksp: 2.2.10-2.0.2
+```
+
+Idêntico a §14.5. Complementos medidos: Gradle wrapper **9.4.1**, AGP **9.2.1**, `newArchEnabled=true`, `hermesEnabled=true`; `reactNativeArchitectures` em `gradle.properties` continua com **quatro** ABIs — a restrição é apenas por `-P`, como §14.11.2 descreve.
+
+Autolinking resolvido: **7 dependências React Native** (`@react-native-async-storage/async-storage`, `expo`, `react-native-gesture-handler`, `react-native-reanimated`, `react-native-safe-area-context`, `react-native-screens`, `react-native-worklets`) e **11 módulos Expo** — entre eles os seis das Fases 2 e 3: `expo-clipboard`, `expo-font`, `expo-asset`, `async-storage`, `expo-localization`, `expo-system-ui`.
+
+**Ninja nesta máquina usa `-j 3`** (`ninja --help`: *default=3 on this system*, com `nproc=2`), contra **14** no Coder (§14.11.3). A paralelização nativa é **menor** aqui — o que reduz o pico de memória, não o tempo.
+
+`react-native-paper@5.15.5` **não tem código nativo** (sem `android/`, sem `codegenConfig`): não participa da compilação e não é fonte de conflito de build com a New Architecture. A compatibilidade **em execução** com RN 0.88.2 + New Architecture permanece **não verificada** — depende de aparelho ou emulador.
+
+### 19.6 Manifesto mesclado — efeitos dos config plugins e P-017
+
+Lido dos manifestos mesclados gerados (`processDebugManifest` e `processReleaseManifest`) e do APK.
+
+| Permissão | `debug` | `release` |
+|---|:--:|:--:|
+| `INTERNET`, `VIBRATE`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` | ausentes | ausentes |
+| `SYSTEM_ALERT_WINDOW` | **presente** | ausente |
+| `ACCESS_LOCAL_NETWORK` | presente | ausente |
+| `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | presente | presente |
+| `android:allowBackup` | `false` | `false` |
+
+Idêntico a §14.8.3, incluindo a permanência de `SYSTEM_ALERT_WINDOW` apenas em `debug`.
+
+**Efeitos dos config plugins — agora observados em manifesto gerado, não lidos no código:**
+
+| Item | Valor efetivo |
+|---|---|
+| `android:configChanges` | `keyboard\|keyboardHidden\|orientation\|screenSize\|screenLayout\|uiMode\|smallestScreenSize\|assetsPaths\|locale\|layoutDirection` |
+| `android:supportsRtl` | `true` |
+| `android:screenOrientation` | `unspecified` |
+| `expo_system_ui_user_interface_style` (`strings.xml`) | `automatic` |
+| `localeConfig` | **ausente** |
+
+O item `|locale|layoutDirection` é o efeito real do plugin do `expo-localization` previsto em §17.5 — **confirmado** no manifesto mesclado e no APK (`configChanges=0x80002fb4`). `supportsRtl=true` já vinha do template, como §17.5 corrigiu. O `expo-system-ui` escreve o estilo `automatic`. Não há `localeConfig` porque `supportedLocales` não está configurado em `app.json`.
+
+Entram também no manifesto mesclado, pelas dependências das Fases 2 e 3: `expo.modules.clipboard.ClipboardFileProvider` e `expo.modules.filesystem.FileSystemFileProvider` — nenhuma permissão nova.
+
+**P-017 — resolvida no escopo Debug/arm64-v8a.** `prebuild`, build e auditoria do manifesto mesclado foram executados. Build de release, AAB e validação em aparelho **não** foram feitos.
+
+### 19.7 Build Debug — arm64-v8a
+
+Comando de §14.11.1, executado com `setsid`+`nohup`, log e PID fora do repositório:
+
+```bash
+./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain
+```
+
+**Três tentativas.** As duas primeiras falharam com o mesmo sintoma; a terceira concluiu.
+
+| # | Duração | Resultado | Última tarefa registrada | Memória disponível mínima |
+|---|---:|---|---|---:|
+| 1 | 169 s | `FAILURE: Gradle build daemon disappeared unexpectedly` | `async-storage:compileDebugJavaWithJavac` | 980 MB |
+| 2 | 335 s | idem | `:app:mergeExtDexDebug` | 1.007 MB |
+| 3 | **860 s** | **`BUILD SUCCESSFUL`**, exit code 0 | — | **1.848 MB** |
+
+Diferença relevante entre as tentativas: antes da 1ª havia **daemons residentes** — Gradle de 1,83 GB e **dois** daemons Kotlin somando 1,66 GB — deixados por `./gradlew help`; antes da 3ª, nenhum. O item 3 do procedimento de §14.11.5 (`./gradlew --stop`) foi aplicado da 2ª tentativa em diante.
+
+**Limitação de evidência sobre as falhas.** Não foi possível determinar **o que** terminou o daemon. Medido: **nenhum** registro de OOM no kernel (`dmesg`), `oom_kill` do cgroup = **0**, **nenhum** `hs_err_pid*.log`, **nenhum** `OutOfMemoryError`. O log do daemon termina em *"Daemon vm is shutting down… terminated in response to a user interrupt"* — saída por *shutdown hook* (sinal), não por crash. A pressão foi real (PSI de memória `some avg60` até 4,8%, PSI de CPU até 91%), mas **não há prova direta de OOM**. O `dmesg` visível dentro do container não registra nada após o boot, o que também pode significar visão incompleta do buffer do kernel. A causa fica registrada como **não estabelecida**, e não deve ser preenchida por inferência.
+
+Terceira execução: **328 tarefas — 135 executadas, 193 já atualizadas**, **zero erros**. As seis configurações nativas (`app`, `expo-modules-core`, `react-native-gesture-handler`, `react-native-reanimated`, `react-native-screens`, `react-native-worklets`) foram compiladas para `arm64-v8a`. Avisos, nenhum erro: `android.builtInKotlin`/`android.newDsl` obsoletos no AGP 9, APIs `*Variants` obsoletas, avisos de depreciação em C/C++ do React Native e do `expo-modules-core`, e recursos obsoletos do Gradle 9 (relatório em `android/build/reports/problems/problems-report.html`).
+
+O AGP invoca o ninja diretamente, como §14.11.3 apurou — confirmado em `android/app/build/intermediates/cxx/Debug/3z6p4m6y/logs/arm64-v8a/build_command_targets`:
+
+```
+/tmp/medida-toolchain/android-sdk/cmake/3.22.1/bin/ninja -C …/app/.cxx/Debug/3z6p4m6y/arm64-v8a appmodules …
+```
+
+### 19.8 Métricas de recursos (3ª execução)
+
+Amostragem a cada 5 s, 457 amostras.
+
+| Indicador | Valor |
+|---|---|
+| Memória disponível mínima | **1.848 MB** de 7.942 MB (~6,1 GB em uso no pico) |
+| Maior JVM (RSS) | **1.613 MB** |
+| Swap em uso | **0 MB** — o ambiente não tem swap |
+| PSI memória, pico `some avg60` | **16,2%** |
+| PSI CPU, pico `some avg60` | **97,7%** |
+| Faltas de página maiores | 54.825 |
+| Disco `/workspaces` | 15.008 MB → **8.261 MB livres** (−6,7 GB) |
+| Duração | 14m19s |
+
+**Limitação:** o pico de RSS **dos processos nativos** não foi medido de forma confiável — o amostrador procurou o processo `clang`, e o compilador é invocado como `clang++`. Os números de sistema acima são os válidos; nenhum valor de RSS nativo é reportado.
+
+### 19.9 Artefato
+
+| Item | Valor |
+|---|---|
+| APK | `android/app/build/outputs/apk/debug/app-debug.apk` |
+| Tamanho | **78.493.227 bytes** (~74,9 MiB) |
+| SHA-256 | `856783a5f1c64b99dce4471632d225eac3a9ff58f7c53b29217c56b9a3d1bc6c` |
+| Integridade | `unzip -t` → *No errors detected* |
+| ABIs | **somente `arm64-v8a`** |
+| Bibliotecas nativas | 24 |
+| `classes*.dex` | 20 |
+| `applicationId` | `io.github.lucasmm96.medida` |
+| `versionCode` / `versionName` | 1 / `1.0.0` |
+| `compileSdkVersion` / `targetSdkVersion` / `minSdkVersion` | **37 / 36 / 24** |
+| `allowBackup` / `supportsRtl` | `false` / `true` |
+| Permissões | `SYSTEM_ALERT_WINDOW`, `ACCESS_LOCAL_NETWORK`, `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` |
+
+`compileSdk`, `targetSdk`, `minSdk`, `applicationId`, versão, `allowBackup`, `supportsRtl` e permissões foram lidos do **próprio APK** com `aapt2`, não do código-fonte.
+
+**O APK não foi instalado nem executado**: não há aparelho conectado nem emulador validado neste ambiente.
+
+### 19.10 Diferenças em relação ao Coder (§14)
+
+| Item | Coder (§14) | Codespaces (§19) |
+|---|---|---|
+| vCPU | 12 | **2** |
+| Memória | 7,6 GiB + swap | 7.942 MB, **sem swap** |
+| Disco livre | ~924 GB | ~8–15 GB (`/workspaces` divide o dispositivo com o Docker) |
+| Ninja (jobs por invocação) | 14 | **3** |
+| JDK | 17.0.21.1+2 | idem |
+| Node | 26.15.0 | 24.22.2 |
+| Local da toolchain | `$HOME` (persiste a stop/start) | `/tmp` (**efêmera**) |
+| Build Debug de 4 ABIs | 9m32s, pico de 8.271 MB, com swap | **não executado** |
+| Build Debug de 1 ABI | 35 s (totalmente incremental) | **14m19s (frio)**, sem swap |
+
+### 19.11 Limitações e pendências
+
+1. **Toolchain em área efêmera** — some em *rebuild* do Codespaces. Local definitivo e persistência ainda não decididos.
+2. **Causa da morte do daemon nas tentativas 1 e 2 não estabelecida** (§19.7). Não preencher por inferência.
+3. **Sem swap e com 2 vCPU**, um build de quatro ABIs é inviável neste ambiente; **não foi tentado**, conforme o limite da etapa.
+4. **Pico de RSS dos processos nativos não medido** (§19.8).
+5. **Validação em dispositivo ou emulador continua não executada** — não há aparelho, emulador nem `/dev/kvm`. `QA-007` segue bloqueada.
+6. **A lacuna de §14.11.7 não foi fechada.** Mediu-se um build **frio de uma ABI**, mas em **outra máquina** (2 vCPU, ninja `-j 3`) e **sem comparação com quatro ABIs**. Não serve como prova do ganho de memória ou de tempo da restrição de ABI no Coder.
+7. **Build de release, AAB e assinatura de produção não foram executados** — pertencem à Fase 5 e estão fora do limite desta etapa.
+
+## 20. Codespaces — sustentabilidade do ambiente
+
+Data de referência: **2026-12-11**. Auditoria de armazenamento, medições de build incremental e avaliação de capacidade. Nada foi movido, apagado ou reconfigurado: esta seção é **diagnóstico e recomendação**.
+
+### 20.1 Topologia de armazenamento (medido)
+
+Três dispositivos, não um:
+
+| Dispositivo | Tamanho | Montagens | Uso medido |
+|---|---|---|---|
+| `/dev/loop4` | 32 GB | `/` (overlay), `/workspaces`, `/var/lib/docker`, `/var/lib/containerd`, `/workspaces/.codespaces/.persistedshare` | 23,3 GB usados, **7,1 GB livres (77%)** |
+| `/dev/sdc1` | 45 GB | `/tmp` | 8,5 GB usados, 34 GB livres |
+| `/dev/sda1` | 30 GB | `/vscode`, `/.codespaces/bin`, `/workspaces/.codespaces/shared` | 16 GB usados |
+
+Máquina, lida da API do GitHub (`/user/codespaces/<nome>`): **`basicLinux32gb`**, `cpus: 2`, `memory_in_bytes: 8589934592` (8 GiB), `storage_in_bytes: 34359738368` (32 GiB).
+
+> **Correção de §19.8.** `/` e `/workspaces` **não são volumes independentes**: `df` devolve números idênticos porque ambos vivem no **mesmo `loop4`**, junto com os dados do Docker. A queda de 6,7 GB registrada em §19.8 como "disco `/workspaces`" é do **dispositivo compartilhado**, não do diretório do projeto. O espaço disponível de um é o do outro.
+
+### 20.2 Mapa de consumo
+
+| Caminho | Tamanho | Dispositivo | Persiste a stop/start | Sobrevive a rebuild | Regenerável | Impacto de remover |
+|---|---:|---|---|:--:|---|---|
+| `/tmp/medida-toolchain` | **3,7 GB** | sdc1 | inferido sim | **não** | sim, ~2–3 min | perde a toolchain |
+| `…/node_modules` | **4,1 GB** | loop4 | sim | **sim** | sim, mas exige `npm ci` + recompilação nativa | recompilação nativa completa |
+| `…/node_modules/*/android/build` + `.cxx` | **3,44 GB** (parte do acima) | loop4 | sim | **sim** | só recompilando | idem |
+| `…/android` | **1,3 GB** | loop4 | sim | **sim** | sim, exige `prebuild` + build | build completo |
+| `~/.gradle` | **4,5 GB** | loop4 (overlay) | sim | **não** | sim, por re-download e retransformação | re-baixar ~1,1 GB e refazer 3,1 GB de transforms |
+| `~/.cache` / `~/.local` | 606 MB / 536 MB | loop4 | sim | não | parcialmente | — |
+| `~/.android` | 281 MB | loop4 | sim | não | sim (o CLI se reinstala) | — |
+| `~/.npm` | 235 MB | loop4 | sim | não | sim | — |
+| `/vscode` | 6,5 GB | sda1 | — | — | — | não pertence ao projeto |
+
+**`node_modules` não é só dependência.** Dos 4,1 GB, **3,44 GB são saída de compilação nativa** gravada dentro dos próprios pacotes:
+
+| Módulo | Total | `android/build` | `android/.cxx` |
+|---|---:|---:|---:|
+| `react-native-reanimated` | 1.303 MB | 831 MB | 459 MB |
+| `react-native-worklets` | 870 MB | 753 MB | 98 MB |
+| `expo-modules-core` | 712 MB | 513 MB | 159 MB |
+| `react-native-gesture-handler` | 359 MB | 348 MB | 4 MB |
+| `react-native-screens` | 281 MB | 261 MB | 10 MB |
+| `react-native-safe-area-context`, `async-storage`, demais | ~15 MB | ~5 MB | 0 |
+
+Consequência prática: **`npm ci` destrói 3,4 GB de artefatos nativos caros** (§14.11.4) — e, como `node_modules` está em `/workspaces`, esses artefatos **sobrevivem a rebuild**, o que não era evidente.
+
+### 20.3 Origem do consumo do build frio
+
+| Componente | Delta medido | Onde foi gravado |
+|---|---:|---|
+| `~/.gradle` (transforms 3,1 GB + `modules-2` 1,1 GB) | **+3,1 GB** (de 1,4 GB para 4,5 GB) | overlay → loop4 |
+| saídas nativas em `node_modules/*/android/` | **+3,4 GB** | `/workspaces` → loop4 |
+| `android/app/build` + `android/app/.cxx` | **+1,3 GB** | `/workspaces` → loop4 |
+| **soma medida** | **~7,8 GB** | |
+| queda observada em `df` no dispositivo | **6,7 GB** | |
+
+A soma das medições por diretório **excede em ~1,1 GB** a queda observada no dispositivo. A diferença **não foi reconciliada** e fica registrada como tal; as medições por diretório (`du`) são as reportadas, e a queda de `df` é a de referência.
+
+O maior consumidor isolado é o **cache de transforms do Gradle (3,1 GB)**, seguido pelas saídas nativas dentro de `node_modules`. **Não** é o diretório do projeto em si: o código versionado do repositório tem 1,7 MB de `.git` e menos de 1 MB de fontes.
+
+### 20.4 O que sobrevive a quê
+
+| Evento | `/workspaces` | `/tmp` | `~` (overlay) |
+|---|:--:|:--:|:--:|
+| Stop/start | sim (documentado) | inferido sim | inferido sim |
+| **Rebuild** | **sim (documentado)** | **não** | **não** |
+
+Fonte da coluna de rebuild: documentação oficial do GitHub — *"changes you have made outside the `/workspaces` directory are cleared"*. A linha de stop/start é **inferência** a partir do fato de o container ser preservado; não foi testada (não se para o Codespace para medir).
+
+Consequência: um rebuild **não** perde `node_modules` (4,1 GB, com 3,4 GB de nativos), `android/` (1,3 GB) nem o histórico de tarefas do Gradle (`android/.gradle`, 7,9 MB). Perde a **toolchain** (3,7 GB em `/tmp`) e o **cache do Gradle** (4,5 GB em `~`).
+
+### 20.5 Medições de build — frio × incremental
+
+Comando idêntico em todas: `./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain`.
+
+| Execução | Natureza | Duração | Tarefas | Memória disp. mínima | PSI CPU máx. | Disco consumido | Resultado |
+|---|---|---:|---|---:|---:|---:|---|
+| Tentativa 1 | frio | 169 s | — | 980 MB | — | +2,0 GB | daemon terminado |
+| Tentativa 2 | frio | 335 s | — | 1.007 MB | 91,6% | +0,2 GB | daemon terminado |
+| Tentativa 3 | **frio** | **860 s** | 328 (135 exec.) | 1.848 MB | 97,7% | **−4,5 GB** | **SUCCESSFUL** |
+| **Incremental 1** | sem alteração | **103 s** | 328 (21 exec., 307 up-to-date) | **3.727 MB** | 73,0% | **~0** | SUCCESSFUL |
+| **Incremental 2** | sem alteração | **51 s** | 328 (21 exec., 307 up-to-date) | **3.519 MB** | — | **~0** | SUCCESSFUL |
+
+Leituras:
+
+- **Build frio: 14m19s. Build incremental sem alteração: 51–103 s.** Fator de ~10×.
+- **O incremental não consome disco** (7.122 → 7.123 MB livres) e **não regera o APK**: tamanho, SHA-256 e carimbo de tempo permaneceram idênticos nas duas medições (`856783a5…bc6c`, 78.493.227 bytes, 21:52).
+- **21 tarefas executam mesmo sem alteração** — são tarefas não cacheáveis (verificação de versão do React Native e do Worklets, `preBuild`, `generateInlineModules`). É o piso de qualquer invocação.
+- **As duas medições incrementais concordam** (mesma contagem de tarefas, mesma duração na ordem de 1 minuto), o que indica estabilidade.
+- O **incremental nunca chegou perto da pressão do frio**: memória disponível mínima de 3,5–3,7 GB contra 980–1.848 MB.
+
+> **Não extrapolar.** 51–103 s vale para *nenhuma alteração de código*. Uma alteração em `src/` ou `app/` recompila Kotlin/Java e reempacota, sem tocar no nativo; uma alteração em `package.json`, `app.json` ou um `prebuild` volta ao caminho frio. Nenhuma dessas duas situações foi medida nesta etapa.
+
+### 20.6 Capacidade da máquina
+
+Fatos medidos, para 2 vCPU e 8 GiB: build frio de 860 s; PSI de CPU até **97,7%** (tarefas paradas esperando CPU); memória disponível mínima de **1.848 MB** sem swap; `ninja -j 3`; 7,1 GB livres no dispositivo compartilhado; e **duas de três** tentativas frias terminadas com o daemon do Gradle desaparecendo, por causa **não estabelecida** (§19.7).
+
+Preços oficiais por núcleo (documentação do GitHub): 2 núcleos US$ 0,18/h, 4 núcleos US$ 0,36/h, 8 núcleos US$ 0,72/h — o custo escala com os núcleos.
+
+**Avaliação.** O frio é limitado por **CPU** (PSI ~98%), não por memória: subir núcleos ataca o gargalo dominante. Mas **mais núcleos tendem a aumentar o paralelismo do ninja** — aqui ele usa `-j 3`, valor que o próprio ninja informa como padrão *nesta* máquina de 2 núcleos —, o que **aumenta** o pico de memória; a mitigação exige que a memória cresça junto. Ainda assim, **não é possível afirmar que o desaparecimento do daemon seria resolvido**: a causa não foi estabelecida, e atribuí-la a OOM não tem evidência.
+
+**Recomendação de custo-benefício:** manter a máquina de 2 núcleos no **uso cotidiano** — o incremental de ~1 min não justifica dobrar o custo/hora — e considerar uma máquina maior apenas para as ocasiões **raras** de build frio (`prebuild`, `npm ci`, rebuild), já que o tipo de máquina pode ser trocado em um Codespace publicado. **Nada foi alterado nesta etapa.**
+
+### 20.7 Reprodutibilidade — recomendação, não implementada
+
+O ambiente atual é reproduzível apenas por uma sequência de comandos registrada em §19.1 e §19.2. Depois de um rebuild, a recuperação exige reinstalar a toolchain (~2–3 min, medidos) e re-baixar o cache do Gradle (~1,1 GB).
+
+Alternativas avaliadas:
+
+| Alternativa | Persistência | Espaço em loop4 | Recuperação | Manutenção | Risco |
+|---|---|---|---|---|---|
+| **A. `/tmp` + script versionado** (atual + script) | não | **0** | ~3 min, um comando | baixa | esquecer de rodar |
+| B. Toolchain em `/workspaces` | sim | **+3,7 GB** → ~3,4 GB livres | 0 | baixa | aperta o volume que já está a 77% |
+| C. `.devcontainer` + `onCreateCommand` | sim | +~4 GB (**estimativa**, não medido) | 0, automática | média | mudança estrutural; exige rebuild; mesmo consumo |
+| D. `~/toolchains` | não | +3,7 GB | ~3 min | baixa | perde em rebuild **e** consome o volume apertado |
+
+**Recomendação:** **A**, com um script de bootstrap versionado que fixa as versões de §19.1. Justificativa medida: reinstalar a toolchain custa ~2–3 min e **zero espaço permanente**, enquanto qualquer forma de persistência custa ~3,7 GB em um dispositivo com 7,1 GB livres que **também** hospeda o Docker e o cache do Gradle. Rebuilds são raros; o custo de recuperação é baixo.
+
+Se o usuário preferir persistência, a opção **B** é a mais simples, mas **só é segura em conjunto** com a redução do consumo em loop4 — a candidata natural é `GRADLE_USER_HOME` (§20.8), o que devolve ~4,5 GB.
+
+**Nada foi criado nesta etapa**: nem `.devcontainer`, nem script. É mudança estrutural e depende de decisão (§20.9).
+
+### 20.8 Caches e artefatos — recomendação
+
+| Item | Onde está | Recomendação | Motivo |
+|---|---|---|---|
+| Saídas nativas em `node_modules` (3,44 GB) | `/workspaces` | **manter** | já persiste a rebuild; regenerar custa o build frio |
+| `android/app/build` + `.cxx` (1,3 GB) | `/workspaces` | **manter** | idem; é o que faz o incremental ser de ~1 min |
+| `~/.gradle` (4,5 GB) | loop4 | **manter por padrão**; mover para `/tmp` só se o volume apertar | mantém o incremental rápido; mover troca 4,5 GB de espaço por re-download após rebuild |
+| Cache de build do Gradle (`org.gradle.caching`) | **não habilitado** | **não habilitar agora** | mudaria `gradle.properties`, arquivo **gerado** por `prebuild` (§14.11.2); decisão separada |
+| `~/.npm` (235 MB) | loop4 | manter | custo pequeno; regenerar exige rede |
+| `/tmp/medida-toolchain/downloads` (514 MB) | sdc1 | **pode ser removido** | são os arquivos já extraídos; recuperáveis por download |
+| `/vscode` (6,5 GB) | sda1 | não é do projeto | fora de escopo |
+
+**Nenhum cache foi apagado nesta etapa.** As remoções candidatas acima não foram executadas: dependem de aprovação, e o ganho em loop4 é pequeno (514 MB em `/tmp`, que não é o volume apertado).
+
+### 20.9 Procedimento operacional recomendado
+
+**Início de sessão**
+
+```bash
+source /tmp/medida-toolchain/env.sh      # se o diretório existir
+java -version                            # deve responder 17.0.21.1
+sdkmanager --list_installed | head       # toolchain presente
+df -h /workspaces                        # espaço no dispositivo compartilhado
+```
+
+**Se a toolchain não existir** (após rebuild): reinstalar conforme §19.1 — JDK por `api.adoptium.net`, cmdline-tools e componentes por `sdkmanager`, com as versões fixadas —, conferindo os checksums. **~2–3 min.**
+
+**Antes de qualquer build nativo**
+
+```bash
+cd /workspaces/medida/android
+./gradlew --stop                         # §14.11.5, item 3 — só se não houver build ativo
+free -m; df -h /workspaces               # registrar antes
+```
+
+**Build cotidiano** — sempre uma ABI:
+
+```bash
+./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --console=plain
+```
+
+Esperado sem alterações: **~1 min**. Com alteração em `src/`/`app/`: não medido. Depois de `prebuild` ou `npm ci`: **caminho frio, ~14 min** — planejar, e considerar máquina maior (§20.6).
+
+**Monitoramento** — durante builds longos, acompanhar `free -m`, `cat /proc/pressure/memory` e `df -h /workspaces`. Sinal de alarme: memória disponível abaixo de ~1 GB **e** PSI de memória subindo; interromper de forma controlada e preservar os logs (§14.11.5).
+
+**Quando reinstalar componentes**: se `java -version` não responder 17, se `sdkmanager --list_installed` não listar os oito pacotes, ou se `df -h /workspaces` cair abaixo de ~2 GB livres.
+
+**O que não fazer por rotina:** `npm ci`, `npx expo prebuild`, `gradlew clean`, remoção de `~/.gradle` ou de `.cxx` — todos destroem artefatos caros (§14.11.4, §20.2).
+
+### 20.10 Pendências desta etapa
+
+| # | Assunto | Situação |
+|---|---|---|
+| 1 | Onde manter a toolchain de forma persistente | **Aguarda decisão** — recomendação em §20.7 (opção A) |
+| 2 | Criar `.devcontainer/devcontainer.json` e script de bootstrap | **Aguarda decisão** — mudança estrutural; desenho em §20.7 |
+| 3 | Mover `GRADLE_USER_HOME` para `/tmp` | **Aguarda decisão** — troca espaço por tempo de recuperação |
+| 4 | Causa do desaparecimento do daemon nas tentativas frias | **Não estabelecida** — não preencher por inferência |
+| 5 | Tempo de build após alteração em `src/`/`app/` | **Não medido** |
+| 6 | Diferença de ~1,1 GB entre a soma das medições e a queda de `df` | **Não reconciliada** |
+| 7 | Validação em dispositivo/emulador | **Pendente** — `QA-007` |
+
+## 21. Automação do ambiente — scripts versionados
+
+Data de referência: **2026-12-11**. Dois scripts em `scripts/`, ambos idempotentes e sem segredos. A política que os rege está em `CLAUDE.md` §8.
+
+### 21.1 `scripts/setup-android-toolchain.sh`
+
+Reconstrói a toolchain em `/tmp/medida-toolchain` (ou em `$MEDIDA_TOOLCHAIN_ROOT`), nas versões de §19.1, e gera o `env.sh`.
+
+```bash
+bash scripts/setup-android-toolchain.sh --confirm-sdk-license
+source /tmp/medida-toolchain/env.sh
+```
+
+**Garantias implementadas:**
+
+| Requisito | Como |
+|---|---|
+| Versões fixadas | Constantes no topo do script, com a referência a §19.1 |
+| Checksums oficiais | JDK sha256 `0b0ac5ea…f7b4` (API do Adoptium); cmdline-tools sha1 `004febf4…9652` (`repository2-3.xml`) |
+| Não baixar de novo o que está íntegro | Arquivo local com checksum **e** tamanho corretos é reutilizado |
+| Idempotência | Cada etapa verifica antes de agir; reexecução completa não baixa nem reinstala nada |
+| Parar em divergência | Checksum ou tamanho divergente aborta com código 1; JDK presente com versão inesperada **não** é sobrescrito |
+| Licenças | Instalar pacotes exige `--confirm-sdk-license` (ou confirmação interativa); sem isso, sai com código 3 |
+| Sem componentes extras | Lista fechada de oito pacotes; nada além é instalado |
+| Sem prebuild nem build | O script não invoca `expo` nem `gradle` |
+
+**Códigos de saída:** `0` sucesso · `1` falha de validação, checksum ou versão · `2` argumento inválido · `3` licença não confirmada.
+
+**Observação sobre licenças.** Este CLI do Android não tem etapa interativa de licença: ele registra o aceite em `licenses/android-sdk-license` ao instalar. O script não passa nenhum flag de aceite — exige que o humano autorize a instalação, e informa explicitamente que o aceite será registrado.
+
+**Escopo do `env.sh`:** `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` e `PATH`. **Não** altera `.bashrc`, `.profile` ou dotfiles — o carregamento é explícito, por `source`.
+
+### 21.2 `scripts/verify-android-env.sh`
+
+Verificação de prontidão, **somente leitura**: não instala, não apaga, não move, não modifica e não encerra processos. Não invoca `sdkmanager` nem `adb` (evita efeitos colaterais de estado); lê as versões dos `source.properties` do SDK.
+
+```bash
+bash scripts/verify-android-env.sh
+```
+
+Cobre: JDK efetivo, `env.sh` e variáveis da sessão, SDK, command-line tools, platform-tools, platforms 36 e 37.0, build-tools 36.0.0 e 37.0.0, NDK, CMake 3.22.1 e 3.30.5 com ninja, Gradle Wrapper do projeto, `node_modules`, `android/`, saídas nativas dos cinco módulos, `android/app/build`, `android/app/.cxx`, `GRADLE_USER_HOME`, espaço em `/workspaces` `/tmp` `/`, memória, swap, CPUs e processos Java/ninja/clang/cmake ativos.
+
+Saída classificada em `[OK]`, `[AVISO]`, `[ERRO]` e uma lista de **AÇÕES RECOMENDADAS**. **Código de saída:** `0` sem ERRO · `1` com ao menos um ERRO.
+
+### 21.3 Procedimento de inicialização de sessão
+
+```bash
+# 1. Só se a toolchain estiver ausente ou incompleta (após rebuild):
+bash scripts/setup-android-toolchain.sh --confirm-sdk-license
+
+# 2. Carregar o ambiente
+source /tmp/medida-toolchain/env.sh
+
+# 3. Conferir
+bash scripts/verify-android-env.sh
+```
+
+O bootstrap **não** é executado automaticamente e **não** deve ser colocado em comandos de abertura de terminal: quando a toolchain já existe, ele é desnecessário.
+
+### 21.4 Medições de referência
+
+| Natureza | Duração | Tarefas | Memória disp. mínima |
+|---|---:|---|---:|
+| Frio (uma ABI, tudo do zero) | **860 s** | 328 (135 executadas) | 1.848 MB |
+| Incremental, sem alteração | **51–103 s** | 328 (21 executadas, 307 up-to-date) | 3.519–3.727 MB |
+
+O incremental não consome disco e não regera o APK. **Não medido:** build após alteração em `src/`/`app/`; recuperação após rebuild.
+
+### 21.5 Pendências
+
+| # | Assunto | Situação |
+|---|---|---|
+| 1 | Validar o bootstrap com `--confirm-sdk-license` de ponta a ponta | **Não executado** — provocaria reinstalação completa; a etapa o proíbe |
+| 2 | Tempo de build após alteração em `src/`/`app/` | **Não medido** |
+| 3 | Recuperação real após rebuild do Codespaces | **Não medida** — exigiria reconstruir o ambiente |
+| 4 | Causa do desaparecimento do daemon nos builds frios | **Não estabelecida** |
+
