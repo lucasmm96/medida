@@ -33,7 +33,7 @@ import { IconButton, Text, useTheme } from 'react-native-paper';
 
 import type { LocaleId, Unit, UnitId } from '../core';
 import type { UiStrings } from '../features/localization/strings';
-import { TOUCH_TARGET, shouldDismissOnSwipe } from './layout';
+import { iconButtonTouchTarget, shouldDismissOnSwipe } from './layout';
 
 interface UnitSheetProps {
   readonly visible: boolean;
@@ -99,7 +99,7 @@ export function UnitSheet({
                 onPress={onClose}
                 accessibilityLabel={strings.close}
                 testID="unit-sheet-close"
-                style={styles.iconButton}
+                style={iconButtonTouchTarget.button}
               />
             </View>
           </View>
@@ -180,11 +180,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignSelf: 'stretch',
     paddingLeft: 24,
-  },
-  iconButton: {
-    width: TOUCH_TARGET,
-    height: TOUCH_TARGET,
-    borderRadius: TOUCH_TARGET / 2,
   },
   grabber: {
     width: 32,

@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CategoryGrid } from '../src/components/CategoryGrid';
 import { ConversionPanel } from '../src/components/ConversionPanel';
 import { UnitSheet } from '../src/components/UnitSheet';
-import { selectLayoutMode } from '../src/components/layout';
+import { iconButtonTouchTarget, selectLayoutMode } from '../src/components/layout';
 import { CATEGORIES, getCategory, type CategoryId, type UnitId } from '../src/core';
 import { copyConversionText } from '../src/features/conversion/clipboard';
 import { useConversionController } from '../src/features/conversion/ConversionContext';
@@ -81,6 +81,7 @@ export default function MainScreen() {
             onPress={() => router.push('/settings')}
             accessibilityLabel={strings.openSettings}
             testID="settings-button"
+            style={iconButtonTouchTarget.button}
           />
         </View>
 

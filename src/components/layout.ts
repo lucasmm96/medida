@@ -5,6 +5,8 @@
  * a tela apenas as consulta com as dimensões reais da janela.
  */
 
+import { StyleSheet } from 'react-native';
+
 /** Modo de layout derivado das dimensões da janela. */
 export type LayoutMode = 'portrait' | 'landscape';
 
@@ -22,6 +24,22 @@ export const SWIPE_DISMISS_THRESHOLD = 60;
  * 40 pt — `size` 24 mais 8 de padding de cada lado.
  */
 export const TOUCH_TARGET = 48;
+
+/**
+ * Estilo que leva um `IconButton` do Paper ao alvo de toque de 48 pt.
+ *
+ * Fica aqui, e não repetido em cada componente, porque os quatro botões de
+ * ícone do aplicativo precisam do mesmo alvo: inverter, sinal, fechar o bottom
+ * sheet e abrir as configurações. Sem ele, o contêiner de 40 pt do Material 3
+ * fica abaixo do mínimo recomendado.
+ */
+export const iconButtonTouchTarget = StyleSheet.create({
+  button: {
+    width: TOUCH_TARGET,
+    height: TOUCH_TARGET,
+    borderRadius: TOUCH_TARGET / 2,
+  },
+});
 
 /**
  * Modo de layout para as dimensões dadas.

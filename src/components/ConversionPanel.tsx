@@ -16,7 +16,7 @@ import { StyleSheet, View } from 'react-native';
 import { getUnit, type ConversionResult, type LocaleId } from '../core';
 import type { UnitTarget, ConversionState } from '../features/conversion/state';
 import { errorMessageFor, type UiStrings } from '../features/localization/strings';
-import { TOUCH_TARGET, type LayoutMode } from './layout';
+import { iconButtonTouchTarget, type LayoutMode } from './layout';
 import { UnitButton } from './UnitButton';
 
 interface ConversionPanelProps {
@@ -105,7 +105,7 @@ export function ConversionPanel({
             onPress={onInvert}
             accessibilityLabel={strings.invert}
             testID="invert-button"
-            style={styles.iconButton}
+            style={iconButtonTouchTarget.button}
           />
           {showSignToggle ? (
             <IconButton
@@ -114,7 +114,7 @@ export function ConversionPanel({
               onPress={onToggleSign}
               accessibilityLabel={strings.toggleSign}
               testID="sign-toggle"
-              style={styles.iconButton}
+              style={iconButtonTouchTarget.button}
             />
           ) : null}
         </View>
@@ -211,11 +211,6 @@ const styles = StyleSheet.create({
   },
   resultText: {
     fontVariant: ['tabular-nums'],
-  },
-  iconButton: {
-    width: TOUCH_TARGET,
-    height: TOUCH_TARGET,
-    borderRadius: TOUCH_TARGET / 2,
   },
   actions: {
     flexDirection: 'row',

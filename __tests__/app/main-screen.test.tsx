@@ -255,6 +255,19 @@ describe('acesso às configurações (PRODUCT.md §8)', () => {
 
     expect(view.getByLabelText('Abrir configurações')).toBeOnTheScreen();
   });
+
+  it('dá ao controle um alvo de toque de 48 pt, como aos demais botões de ícone (§9)', async () => {
+    const view = await renderWithProviders(<MainScreen />);
+
+    // O IconButton do Paper aplica o `style` à sua camada externa, que é quem
+    // define o alvo de toque; a camada interna apenas preenche o espaço.
+    // Sem o estilo, a camada externa fica em 40 pt (ícone de 24 mais padding
+    // de 8 de cada lado).
+    expect(view.getByTestId('settings-button-container-outer-layer')).toHaveStyle({
+      width: 48,
+      height: 48,
+    });
+  });
 });
 
 describe('adaptação de tela e acessibilidade (PRODUCT.md §9)', () => {
