@@ -32,7 +32,6 @@ export interface UiStrings {
   readonly toggleSign: string;
   readonly unitSheetTitle: string;
   readonly close: string;
-  readonly selectedUnit: string;
   /** Mensagens de erro discreto, sem modal (D-030). */
   readonly errors: Readonly<Record<ConversionIssue | 'invalid', string>>;
   /** Configurações (PRODUCT.md §8). */
@@ -80,7 +79,6 @@ const PT_BR: UiStrings = {
   toggleSign: 'Alternar sinal',
   unitSheetTitle: 'Selecionar unidade',
   close: 'Fechar',
-  selectedUnit: 'Unidade selecionada',
   errors: {
     invalid: 'Número inválido',
     'not-finite': 'Valor fora dos limites',
@@ -139,7 +137,6 @@ const EN: UiStrings = {
   toggleSign: 'Toggle sign',
   unitSheetTitle: 'Select unit',
   close: 'Close',
-  selectedUnit: 'Selected unit',
   errors: {
     invalid: 'Invalid number',
     'not-finite': 'Value out of range',
