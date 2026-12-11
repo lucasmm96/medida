@@ -80,16 +80,37 @@ Duas ressalvas registradas junto de T-016, para não serem tomadas como verifica
 - A cobertura dos glifos sobrescritos (U+2070–U+2079, U+207B) pela fonte do Android **não foi verificada**: não há arquivos de fonte, emulador ou dispositivo no ambiente atual. Precisa de conferência em dispositivo antes da publicação.
 - A forma `1,2345679 × 10⁻⁷` é reversível: trocá-la é alteração de uma única função em `src/core/number-format/format.ts`.
 
+Aprovadas pelo responsável pelo produto em 2026-12-11, durante a Fase 2, para as escolhas de interface que dependiam de decisão:
+
+| ID | Tema | Decisão |
+|---|---|---|
+| T-018 | Área de transferência | Adotar `expo-clipboard` (declarado `~58.0.4`, instalado 58.0.4) para a cópia de PRODUCT.md §5.6. O `Clipboard` do núcleo do React Native foi descartado por estar obsoleto: `react-native/index.js` avisa que foi extraído do núcleo e será removido em versão futura |
+| T-019 | Ícones | Adotar `@expo/vector-icons` (declarado `^15.0.2`, instalado 15.1.1) para os ícones das categorias (§5.1) e para os ícones internos do Paper. Exige `expo-font` (`~58.0.12`) e `expo-asset` (`~58.0.21`) declarados explicitamente — sem biblioteca de ícones o `MaterialCommunityIcon` do Paper cai em `FallbackIcon`, e `expo-font` importa `expo-asset` |
+| T-020 | Idioma na Fase 2 | A interface da Fase 2 usa `pt-BR` fixo, exposto por um único ponto de troca (`getActiveLocale`, em `src/features/localization/locale.ts`). A escolha de idioma, a resolução de `system` e o fallback P-008 permanecem na Fase 3 (SET-003) |
+| T-021 | Inversão sem resultado | O controle de inverter fica **desabilitado** quando não há resultado apresentado (campo vazio, entrada incompleta, texto inválido ou valor fora dos limites). §5.5 descreve a inversão a partir do valor apresentado; sem valor apresentado não há o que transportar para a nova origem |
+
+Aprovadas pelo responsável pelo produto em 2026-12-11, durante a Fase 3, para configurações e localização:
+
+| ID | Tema | Decisão |
+|---|---|---|
+| T-022 | Localização do sistema | Adotar `expo-localization` (declarado `~58.0.5`, instalado 58.0.5) para que a opção `system` de PRODUCT.md §7.1 acompanhe o idioma do Android. Era proposta não ratificada desde a Fase 1 |
+| T-023 | Tema automático | Adotar `expo-system-ui` (declarado `~58.0.7`, instalado 58.0.7) e manter `userInterfaceStyle: "automatic"` em `app.json`. Fecha P-016 |
+| T-024 | Idioma não suportado | **Aprovada a proposta de P-008**: `pt`/`pt-BR` → `pt-BR`, `en*` → `en`, qualquer outro idioma → `en`. Interpretação registrada: a lista de idiomas do aparelho é percorrida **na ordem de preferência do usuário** e vence o primeiro idioma suportado, em vez de se olhar apenas o primeiro item |
+| T-025 | Troca de idioma com texto digitado | O texto digitado é **retraduzido** pelos separadores, e nunca reinterpretado (D-024 e D-031). Texto válido permanece válido com o mesmo valor e os mesmos dígitos; incompleto permanece incompleto (`1,` → `1.`); vazio permanece vazio; **inválido é devolvido inalterado**, porque não há interpretação que autorize remapear caractere algum. O estado guarda o idioma em que o texto foi escrito, e o texto exibido é derivado |
+| T-026 | Conteúdo de Sobre | Política de privacidade como **texto no aplicativo**, descrevendo o comportamento implementado, com revisão obrigatória na preparação de publicação (REL-006). Licenças open source restritas às **dependências diretas de produção**, geradas de `package.json` por `npm run licenses:generate` — as transitivas ficam para a Fase 5 |
+
 Decisões de implementação tomadas durante a Fase 0 e registradas em `.ai/specs/TECHNICAL.md` §13.5 (reversíveis, sujeitas a revisão): adoção de Continuous Native Generation, omissão do suporte a web e desativação do React Compiler experimental.
 
 ## Propostas técnicas ainda não ratificadas
 
 Estas propostas não devem ser tratadas como requisitos irrevogáveis:
-- `useReducer` para o estado temporário da conversão (Fase 1/2).
-- Expo Localization e APIs `Intl` (Fase 3).
-- Expo Clipboard (Fase 2).
+- APIs `Intl` para formatação e parsing.
 
 A adoção depende da validação de compatibilidade, documentação e necessidade real.
+
+Saíram desta lista na Fase 2: `useReducer` para o estado temporário da conversão, adotado em `src/features/conversion/useConversion.ts`, e o Expo Clipboard, ratificado em T-018. Saiu na Fase 3: Expo Localization, ratificado em T-022.
+
+`Intl` **não** foi adotado: o motor usa separadores explícitos por localidade desde a Fase 1 (`src/core/locale.ts`), o que dispensa ICU no Hermes e mantém o comportamento verificável nos testes (`.ai/specs/TECHNICAL.md` §15.7).
 
 ## Pendências que exigem validação ou decisão
 
@@ -100,14 +121,15 @@ A adoção depende da validação de compatibilidade, documentação e necessida
 | ~~P-013~~ | Versão de JDK para o build Android | **Resolvida** em 2026-12-11: o ambiente Coder usa Temurin JDK **17.0.21.1+2**, com o qual o build Android foi validado |
 | ~~P-014~~ | **Bloqueador:** build Android falha por `MAX_PATH` do Windows | **Resolvida** em 2026-12-11: o bloqueio é específico do Windows e não se aplica ao ambiente Linux atual, onde o build Android conclui com sucesso — `BUILD SUCCESSFUL` em 9m32s, exit code 0 (`.ai/specs/TECHNICAL.md` §14.7.1) |
 | ~~P-015~~ | Permissões desnecessárias no manifesto | **Resolvida** em 2026-12-11 (T-008, T-009, T-010): as cinco permissões foram bloqueadas e `allowBackup=false` definido. Verificado nos manifestos mesclados das duas variantes e no APK: a variante `release` fica apenas com `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. Ver a ressalva sobre `SYSTEM_ALERT_WINDOW` na variante `debug` em `.ai/specs/TECHNICAL.md` §14.8.4 |
-| P-016 | `userInterfaceStyle` sem efeito sem `expo-system-ui` | Instalar `expo-system-ui` ao implementar tema (Fase 3, SET-002) |
+| ~~P-016~~ | `userInterfaceStyle` sem efeito sem `expo-system-ui` | **Resolvida** em 2026-12-11 (T-023): `expo-system-ui` instalado e o tema automático escolhido por `useColorScheme`. A aparência em aparelho continua não verificada |
 | ~~P-003~~ | Parsing de números localizados e colagem ambígua | **Resolvida** em 2026-12-11 (T-012): parsing estrito, com separador de milhar validado por posição |
 | ~~P-004~~ | Limites máximos/mínimos de entrada | **Resolvida** em 2026-12-11 (T-013): sem teto artificial; apenas limites físicos e de finitude |
 | ~~P-005~~ | Política exata de arredondamento nos empates | **Resolvida** em 2026-12-11 (T-014): meio para cima, para longe do zero |
 | ~~P-007~~ | Nomes localizados completos das unidades | **Resolvida** em 2026-12-11 (T-015): nomes pt-BR e en no catálogo da Fase 1 |
 | P-006 | Precisão interna e tolerâncias | **Parcialmente resolvida.** A parte obrigatória está implementada e documentada em `.ai/specs/TECHNICAL.md` §15.4: `double` de precisão plena, sem arredondamento intermediário, com tolerâncias por classe de conversão. Os **valores** das tolerâncias (relativa `1e-12`; piso absoluto `1e-9` em temperatura) foram propostos em 2026-12-11 e **aguardam ratificação** |
-| P-008 | Fallback quando idioma do sistema não for pt-BR nem en | **Aberta, não bloqueia a Fase 1.** O motor recebe a localidade por parâmetro; a resolução do idioma do sistema pertence à Fase 3 (SET-003). Proposta registrada em 2026-12-11, ainda não aprovada: `pt`/`pt-BR` → pt-BR, `en*` → en, qualquer outro → `en` |
-| P-009 | Paleta final e detalhes visuais | Revisar durante prototipação |
+| ~~P-008~~ | Fallback quando idioma do sistema não for pt-BR nem en | **Resolvida** em 2026-12-11 (T-024): `pt`/`pt-BR` → pt-BR, `en*` → en, qualquer outro → en, com a interpretação registrada sobre a ordem da lista de idiomas |
+| P-009 | Paleta final e detalhes visuais | **Aberta.** Os dois temas foram implementados a partir das três cores de PRODUCT.md §9 (ver `.ai/specs/TECHNICAL.md` §16.3). Contraste, espaçamentos e ícones finais seguem sujeitos a revisão |
+| P-017 | Build Android com os módulos nativos novos | **Pendente e agravada.** A Fase 2 acrescentou `expo-clipboard`, `expo-font` e `expo-asset`; a Fase 3 acrescentou `@react-native-async-storage/async-storage`, `expo-localization` e `expo-system-ui`. O projeto gerado `android/` não conhece nenhum deles, e o plugin do `expo-localization` ainda altera o manifesto (`.ai/specs/TECHNICAL.md` §17.5). Exige `npx expo prebuild` e um build antes de qualquer validação em dispositivo |
 | P-010 | Target SDK exigido pela Play no lançamento | Reconfirmar na preparação de release |
 | P-011 | Disponibilidade do application ID no Play Console | Verificar ao criar o app |
 | P-012 | Política de privacidade e Data Safety | Preparar conforme comportamento final real |
