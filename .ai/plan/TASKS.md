@@ -4,6 +4,8 @@ Estados permitidos: `TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `CANCELLED`.
 
 No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência real.
 
+**Como ler este arquivo.** Cada fase tem uma seção de fechamento com as verificações executadas e uma tabela de pendências. Essas tabelas registram o estado **no momento do fechamento daquela fase**, e por isso podem citar como abertas pendências que fases posteriores fecharam — P-008 e P-016, por exemplo, aparecem abertas na Fase 2 e foram fechadas na Fase 3. O **estado corrente é o da última seção de fechamento**, e o histórico das pendências está em `.ai/decisions/DECISIONS.md`.
+
 ## Etapa documental — Wiki
 
 - [ ] **WIKI-001** Criar a estrutura inicial em `docs/wiki/`.
@@ -67,14 +69,14 @@ No início, todas as tarefas estão em `TODO`. Atualizar somente com evidência 
 
 ## Fase 4 — Auditoria integrada
 
-- [ ] **QA-001** Executar suíte completa de testes.
-- [ ] **QA-002** Revisar regressões de matemática e formatação.
-- [ ] **QA-003** Validar acessibilidade e layouts.
-- [ ] **QA-004** Validar operação offline.
-- [ ] **QA-005** Auditar dependências, permissões e manifesto.
-- [ ] **QA-006** Revisar privacidade e dados persistidos.
-- [ ] **QA-007** Gerar build de produção e testar em dispositivo/emulador.
-- [ ] **QA-008** Resolver bloqueadores e documentar riscos restantes.
+- [x] **QA-001** Executar suíte completa de testes. — `DONE` (24 suítes, 253 testes; typecheck e lint sem erros)
+- [x] **QA-002** Revisar regressões de matemática e formatação. — `DONE` (fatores conferidos contra as definições exatas; casos extremos, limiares e parsing revisados por medição; nenhuma divergência. Ver `.ai/specs/TECHNICAL.md` §18.2)
+- [ ] **QA-003** Validar acessibilidade e layouts. — `IN_PROGRESS`. Verificado por medição e inspeção: contraste dos dois temas (14 pares, todos acima do mínimo), alvos de toque de 48 pt, rótulos, estados e ausência de largura fixa de tela. **Não verificado**: TalkBack, fontes ampliadas, densidades, rotação e corte de texto em aparelho
+- [x] **QA-004** Validar operação offline. — `DONE` quanto ao que é verificável no código: nenhuma chamada de rede, nenhum uso de `Linking`, `expo-updates` ausente, `INTERNET` bloqueada em `app.json` e nenhuma permissão declarada pelas dependências novas. **Não verificado** em aparelho sem rede
+- [ ] **QA-005** Auditar dependências, permissões e manifesto. — `IN_PROGRESS`. Feito: permissões declaradas pelas dependências novas (nenhuma), configuração do `app.json`, dependências e licenças. **Pendente**: conferir o manifesto mesclado depois de um novo `prebuild` (P-017)
+- [x] **QA-006** Revisar privacidade e dados persistidos. — `DONE` (somente tema e idioma são gravados, em duas chaves; nenhuma chave é gravada ao usar a conversão; o texto de privacidade do aplicativo descreve o comportamento implementado)
+- [ ] **QA-007** Gerar build de produção e testar em dispositivo/emulador. — `BLOCKED`: exige `prebuild` e build, que a Fase 4 não executa, e não há emulador, aparelho nem `/dev/kvm` no ambiente
+- [x] **QA-008** Resolver bloqueadores e documentar riscos restantes. — `DONE` (sete defeitos e divergências corrigidos; riscos e validações adiadas registrados em `.ai/specs/TECHNICAL.md` §18.4 e §18.5)
 
 ## Fase 5 — Release
 
@@ -435,6 +437,54 @@ Nenhum build Android foi executado nesta fase.
 ### Próximo passo
 
 Fase 4 — auditoria integrada (`QA-001` a `QA-008`). Ela depende de resolver P-017 antes de QA-007, e a auditoria de manifesto prevista em QA-005 precisa incluir os efeitos do plugin do `expo-localization` registrados em `TECHNICAL.md` §17.5.
+
+## Fase 4 — Auditoria integrada: CONCLUÍDA COM PENDÊNCIAS — 2026-12-11
+
+`QA-001`, `QA-002`, `QA-004`, `QA-006` e `QA-008` estão `DONE`. `QA-003` e `QA-005` estão `IN_PROGRESS` e `QA-007` está `BLOCKED`, porque dependem de aparelho, emulador ou build — atividades que esta fase não executa.
+
+**Nenhuma fase anterior está integralmente concluída**: `UI-011` segue `IN_PROGRESS` e P-017 segue pendente. A auditoria **não** fecha pendências por elas existirem na implementação.
+
+### Verificações executadas e resultados reais
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **24 suítes, 253 testes, todos passando** (12,3 s) |
+| `npm run licenses:generate` | 18 dependências diretas, sem divergência |
+
+Nenhum `prebuild`, build, execução em emulador ou geração de artefato foi executado, conforme a restrição da fase.
+
+### Defeitos encontrados e corrigidos
+
+1. Botão de configurações com alvo de toque de 40 pt, enquanto os outros três botões de ícone usam 48 pt — estilo extraído para `iconButtonTouchTarget` e aplicado aos quatro, com guarda de regressão.
+2. Título do bottom sheet sem `flexShrink`: com fonte ampliada poderia empurrar o botão de fechar para fora da tela — corrigido, com guarda de regressão.
+3. `selectedUnit` em `UiStrings`, em pt-BR e em inglês, sem nenhuma referência — removido.
+4. `README.md` declarando que nenhuma funcionalidade foi implementada, que o desenvolvimento estava pausado e que o build falhava por `MAX_PATH` (P-014, fechada) — reescrito para o estado real.
+5. P-017 descrito como se o aplicativo não rodasse sem `prebuild` — precisado: os módulos são resolvidos por autolinking no build, e o que depende de `prebuild` são os efeitos dos config plugins (`expo-system-ui` e `expo-localization`).
+6. `TECHNICAL.md` §17.5 afirmando que o plugin do `expo-localization` altera `supportsRtl`, quando o manifesto em disco já traz esse atributo — corrigido.
+7. Contradição em `TASKS.md`: a tabela de pendências da Fase 2 dizia P-016 "Aberta", contra a Fase 3 — nota de leitura acrescentada; `DECISIONS.md` passou a registrar que T-020 foi substituída.
+
+### Verificações sem defeito
+
+Fatores das 30 unidades lineares contra as definições exatas; parâmetros afins de temperatura; casos extremos de precisão, estouro e subnormais; limiares de notação científica; zero absoluto; parsing estrito; contraste de 14 pares nos dois temas; permissões declaradas pelas dependências novas (nenhuma); ausência de chamadas de rede; persistência restrita; ausência de código morto.
+
+### Pendências
+
+| ID | Assunto | Situação |
+|---|---|---|
+| P-017 | Build Android com os módulos nativos novos | **Pendente** — alcance precisado em `TECHNICAL.md` §18.3. Exige `prebuild` e build |
+| — | Conferência do manifesto mesclado | **Pendente** — depende de `prebuild`: permissões efetivas, `configChanges`, `supportsRtl`, `allowBackup` e `localeConfig` |
+| — | Validação de runtime em dispositivo/emulador | **PENDENTE** — sem infraestrutura no container; bloqueia QA-007 |
+| — | Revisão visual, contraste percebido e TalkBack | **Não executada** — herda `UI-011` |
+| P-009 | Paleta final e detalhes visuais | **Aberta** |
+| P-006 | Valores das tolerâncias numéricas | **Aguarda ratificação** |
+| — | Política de privacidade definitiva | **Pendente** — REL-006 (Fase 5) |
+| — | Licenças das dependências transitivas | **Pendente** — T-026 restringiu a lista às diretas |
+
+### Próximo passo
+
+Resolver P-017 em etapa própria e autorizada: executar `npx expo prebuild --platform android` seguindo `.ai/specs/TECHNICAL.md` §14.11, rodar o build, auditar o manifesto mesclado e então executar QA-007 com aparelho ou emulador. A Fase 5 (publicação) depende disso.
 
 ## Regras de atualização
 
