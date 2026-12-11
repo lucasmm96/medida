@@ -1081,6 +1081,8 @@ Verificado com o armazenamento falhando nas duas direções (`__tests__/features
 1. `allowDynamicLocaleChangesAndroid` assume `true` por padrão, e isso acrescenta `|locale|layoutDirection` a `android:configChanges` da `MainActivity`;
 2. `supportsRTL` assume `true`, e isso escreve `android:supportsRtl="true"` em `<application>`.
 
+> **Correção da Fase 4.** O item 2 não produz mudança efetiva: o manifesto gerado em disco **já** traz `android:supportsRtl="true"`, herdado do template do Expo. O plugin reescreve o mesmo valor. O único efeito real é o item 1. Ver §18.3.
+
 Nenhuma **permissão** é acrescentada. Os dois efeitos são próprios do pacote oficial e coerentes com o escopo aprovado — o primeiro é justamente o que faz a troca de idioma do aparelho não recriar a Activity. **Ressalva de evidência:** foram lidos no código do plugin; **não** foram conferidos em manifesto gerado, porque `expo prebuild` não foi executado nesta fase (P-017). Precisam ser auditados no próximo build, junto com as permissões já verificadas em §14.8.
 
 ### 17.6 Verificações executadas
@@ -1101,9 +1103,65 @@ Suítes novas: `retranslate.test.ts` (motor), `preferences-resolve.test.ts`, `pr
 
 ### 17.7 Limitações e itens não verificados
 
-- **Nenhum build Android foi executado**, e o projeto gerado `android/` está desatualizado em relação a **seis** dependências nativas acumuladas desde o último build (§14.7.1). P-017.
+- **Nenhum build Android foi executado**, e o projeto gerado `android/` antecede **seis** dependências nativas acumuladas desde o último build (§14.7.1). P-017, cujo alcance real está precisado em §18.3: os módulos são resolvidos por autolinking no build; o que depende de `prebuild` são os efeitos dos *config plugins*.
 - **Sem validação em dispositivo ou emulador.** Não foram observados: o tema escuro e claro em tela real, o contraste das duas paletas, a troca de tema e de idioma em execução, o cabeçalho nativo da tela de configurações (título e botão voltar — que os testes **não** alcançam, porque são configurados como propriedades do cabeçalho nativo), o TalkBack lendo os controles de opção e o comportamento do teclado.
 - **A política de privacidade é texto provisório** quanto à redação final: descreve o comportamento implementado, mas precisa ser revalidada em REL-006 contra o comportamento final e contra a declaração publicada na loja.
 - **As licenças cobrem apenas as dependências diretas de produção** (T-026). As transitivas — cerca de 1.300 pacotes — não estão listadas.
 - **A revisão visual da Fase 2 continua pendente** (UI-011 `IN_PROGRESS`), e a Fase 3 acrescenta telas a essa mesma pendência.
+
+## 18. Auditoria integrada — Fase 4
+
+Esta seção registra o que foi **executado e medido** na auditoria, os defeitos encontrados e o que o ambiente atual **não** permite verificar. Data de referência: 2026-12-11.
+
+### 18.1 Verificações executadas
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **24 suítes, 253 testes, todos passando** (12,3 s) |
+| `npm run licenses:generate` | 18 dependências diretas, sem divergência em relação ao arquivo versionado |
+
+Além dos comandos, foram feitas verificações por medição direta, descritas em §18.2.
+
+### 18.2 Verificações sem defeito, com a evidência
+
+- **Fatores do catálogo.** As 30 unidades lineares foram conferidas contra a **definição exata** de cada uma, escrita como fração de inteiros (`BigInt`) a partir das referências internacionais, comparando com a divisão IEEE-754 corretamente arredondada do racional. Todas as 30 são o `double` exato da definição — nenhuma diferença de 1 ulp. Os parâmetros afins de temperatura (Celsius `+273,15`, Fahrenheit `32 → 273,15` com inclinação `5/9`, Kelvin na origem) também conferem. Isso é mais forte que §15.3, que verifica **relações** entre unidades e não pegaria um conjunto inteiro deslocado; virou o teste `__tests__/core/catalog-definitions.test.ts`.
+- **Casos extremos.** Entrada não representável em `double` (400 dígitos) e resultado que estoura (10³⁰⁶ km em milímetros) são **sinalizados**, e nunca aparece `NaN` nem infinito. Subnormal (`5e-324`) formata como `4,9406565 × 10⁻³²⁴`. Zero negativo normaliza para `0`. Os limiares de notação científica são exatos nos dois lados: `10⁻⁶` em forma decimal, `10¹²` em científica. O zero absoluto é exato nas três escalas: `−273,15 °C` e `−459,67 °F` convertem, `−273,16 °C` e `−459,68 °F` são recusados.
+- **Parsing.** Agrupamento estrito (`1.234` válido em pt-BR e `1,234` em en; `12.34`, `1.2345` e `1,2,3` recusados), `+` recusado, notação científica recusada (T-017), espaços das pontas ignorados, `-0` normalizado.
+- **Contraste.** 14 pares medidos nos dois temas, pela fórmula de luminância relativa da WCAG. Todos passam: o menor par de **texto** é 5,48:1 (rótulo de cartão não selecionado no tema escuro, mínimo 4,5:1) e o menor de **não-texto** é 4,44:1 (borda de campo no tema claro, mínimo 3:1). As cores dos temas próprios foram as medidas, além das herdadas do Material 3.
+- **Permissões.** Nenhuma das seis dependências nativas acrescentadas nas Fases 2 e 3 declara `uses-permission` — verificado nos manifestos das próprias bibliotecas em `node_modules`, que são a origem das permissões mescladas. As permissões efetivas não devem mudar; a confirmação no manifesto mesclado depende do `prebuild`.
+- **Rede.** Nenhuma chamada de rede no código do projeto (`fetch`, `XMLHttpRequest`, `WebSocket`, `axios`, URLs) e nenhum uso de `Linking`/`openURL`. `expo-updates` continua ausente; as meta-data `expo.modules.updates.*` do manifesto gerado são inertes. `INTERNET` segue bloqueada em `app.json`.
+- **Persistência.** Só `src/features/preferences/storage.ts` toca armazenamento, com as duas chaves de preferência; o teste de integração confirma que nenhuma chave é gravada ao usar a conversão.
+- **Acessibilidade por inspeção.** Todos os controles interativos têm rótulo e papel; categorias e opções expõem estado (`selected`/`checked`); o destino é texto somente leitura com rótulo que descreve o valor; o `Snackbar` do Paper usa `accessibilityLiveRegion="polite"`, então a confirmação de cópia é anunciada. Nenhum texto de interface é literal no código: tudo vem de `strings.ts`.
+- **Código morto.** Nenhum símbolo público do motor deixou de ser usado; nenhum estilo declarado ficou sem referência; sem `console`, `TODO` ou `FIXME`.
+
+### 18.3 Defeitos encontrados e corrigidos
+
+1. **Botão de configurações abaixo do alvo de toque.** `app/index.tsx` não aplicava o alvo de 48 pt que os outros três `IconButton` usam; ficava nos 40 pt do contêiner padrão do Material 3. O estilo foi extraído para `src/components/layout.ts` (`iconButtonTouchTarget`) e passou a valer nos quatro botões de ícone. Guarda de regressão em `main-screen.test.tsx`.
+2. **Título do bottom sheet sem `flexShrink`.** Em React Native um `Text` dentro de uma linha **não** encolhe sozinho (`flexShrink` padrão é 0). Com fonte ampliada, um título longo empurraria o botão de fechar para fora da tela, contra o critério "ausência de corte ou sobreposição de controles" de TESTING.md §7. Guarda de regressão em `unit-sheet.test.tsx`.
+3. **Texto morto.** `selectedUnit` existia em `UiStrings`, em pt-BR e em inglês, sem nenhuma referência: o estado selecionado é exposto por `accessibilityState`, que é a forma correta. Removido.
+4. **`README.md` desatualizado.** Declarava que "nenhuma funcionalidade de produto foi implementada", que o desenvolvimento estava pausado para migração de ambiente, que o build falhava por `MAX_PATH` (P-014, fechada em 2026-12-11) e trazia instruções de Windows. Reescrito para o estado real, incluindo as pendências.
+5. **P-017 descrito de forma exagerada.** A documentação dava a entender que o aplicativo não roda sem `prebuild`. Verificado o mecanismo: os módulos nativos são resolvidos por **autolinking** durante o build do Gradle, que varre `node_modules`; o `prebuild` é necessário para os **efeitos dos config plugins**. Das seis dependências novas, quatro têm plugin (`expo-font` e `expo-asset`, inertes sem props; `expo-localization` e `expo-system-ui`, ativos). O que falta sem um novo `prebuild` é, portanto: o tema automático do `expo-system-ui` (`withAndroidUserInterfaceStyle`) e o `|locale|layoutDirection` do `expo-localization`. A descrição foi corrigida em §17.5, §17.7, `TASKS.md` e `DECISIONS.md`.
+6. **Efeito do plugin do `expo-localization` sobre `supportsRtl`.** §17.5 afirmava que o plugin escreve `android:supportsRtl="true"`; o manifesto em disco já traz esse atributo, herdado do template, de modo que o efeito é nulo. Corrigido em §17.5.
+7. **Contradição interna em `TASKS.md`.** A tabela de pendências do fechamento da Fase 2 ainda dizia P-016 "Aberta", contradizendo a Fase 3, que a fechou. Acrescentada nota de leitura, e `DECISIONS.md` passou a registrar que T-020 foi substituída.
+
+Nenhum defeito de cálculo, parsing, formatação ou persistência foi encontrado: as verificações de §18.2 não apontaram divergência.
+
+### 18.4 Observações sem correção
+
+- **Entrada sintaticamente válida mas não representável** (por exemplo, 400 dígitos) produz a mensagem "Número inválido", e não "Valor fora dos limites". O requisito de PRODUCT.md §5.2 — nunca apresentar `NaN` ou infinito, com erro discreto — é atendido; distinguir os dois casos exigiria mudar o contrato de `ParseStatus`, o que não se justifica sem uma decisão de produto.
+- **`experiments.typedRoutes: true` sem efeito prático hoje.** Os tipos de rota são gerados pelo servidor de desenvolvimento e não existem no repositório (`expo-env.d.ts` e `.expo/types/router.d.ts` ausentes), então as rotas não são verificadas por tipo. Não afeta o produto.
+- **Altura visual dos botões de texto do Paper** (Material 3 usa 40 pt de altura com alvo de 48) não é mensurável sem dispositivo. O `Button` do Paper não declara altura mínima; a altura vem da tipografia mais o padding, e cresce com a fonte ampliada.
+- **Ícones das categorias e ícone do aplicativo** seguem sujeitos a refinamento (P-009 e D-029).
+
+### 18.5 O que o ambiente não permite verificar
+
+Nada abaixo foi executado, por proibição explícita da fase e por falta de infraestrutura (§14.6). Não são resultados: são pendências.
+
+1. `npx expo prebuild --platform android` — regenerar o projeto nativo e **auditar o manifesto mesclado**: permissões efetivas, `configChanges`, `supportsRtl`, `allowBackup` e o `localeConfig`.
+2. Build `debug` e de `release`, e geração do AAB.
+3. Execução em emulador ou aparelho: tema claro e escuro em tela real, contraste percebido, fontes ampliadas, densidades, telas pequenas e grandes, rotação, teclado numérico nativo, gesto de deslizar do bottom sheet, anúncio do TalkBack, confirmação de cópia e persistência das preferências após encerrar o processo.
+4. Cobertura dos glifos sobrescritos da notação científica pela fonte do Android (T-016).
+5. Operação sem rede em aparelho.
 
