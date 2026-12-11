@@ -254,3 +254,47 @@ Comandos reais do projeto, executados em 2026-12-11 sobre as configurações imp
 - **Licenças:** apenas as dependências diretas de produção estão listadas (T-026).
 
 Nada do que consta em §13.2 pode ser declarado como atendido.
+
+## 14. Estado da Fase 4 — auditoria integrada
+
+Comandos executados em 2026-12-11 sobre o aplicativo completo:
+
+| Comando | Resultado |
+|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | sem erros |
+| `npm run lint` (`expo lint`) | sem erros |
+| `npm test` (`jest`) | **24 suítes, 253 testes, todos passando** (12,3 s) |
+| `npm run licenses:generate` | 18 dependências diretas, sem divergência |
+
+### 14.1 Auditoria das conversões, da precisão e da localização
+
+Os itens de §2, §3 e §4 foram revisados por medição, e não apenas por leitura:
+
+- **Fatores (§3.2).** As 30 unidades lineares foram conferidas contra a definição exata de cada uma, escrita como fração de inteiros a partir das referências internacionais, comparada com a divisão IEEE-754 corretamente arredondada do racional exato. Todas conferem exatamente. É mais forte que a verificação de relações já existente, que não pegaria um conjunto inteiro de fatores deslocado de forma consistente. Virou o teste `catalog-definitions.test.ts`.
+- **Limites e validação (§3.3).** Entrada não representável em `double` e resultado que estoura são sinalizados, nunca como `NaN` ou infinito. Zero absoluto exato nas três escalas.
+- **Precisão (§3.4).** Limiares de notação científica exatos nos dois lados; zero negativo normalizado; subnormais formatados sem `NaN`.
+- **Parsing e formatação (§4).** Agrupamento estrito, `+` recusado, notação científica recusada, espaços das pontas ignorados, zeros à esquerda mantidos na digitação e normalizados ao perder o foco.
+
+Nenhuma divergência foi encontrada nesses itens.
+
+### 14.2 Auditoria de acessibilidade, contraste e adaptação de tela
+
+Verificado por medição e inspeção, sem dispositivo:
+
+- **Contraste:** 14 pares medidos pela fórmula de luminância relativa da WCAG, nos dois temas. O menor par de texto é 5,48:1 e o menor de não-texto é 4,44:1 — acima dos mínimos de 4,5:1 e 3:1.
+- **Alvos de toque:** todos os controles interativos com pelo menos 48 pt. Um defeito foi encontrado e corrigido: o botão de configurações estava em 40 pt.
+- **Fontes ampliadas:** um defeito foi encontrado e corrigido — o título do bottom sheet não encolhia e poderia empurrar o botão de fechar para fora da tela.
+- **Rótulos e estados:** todos os controles rotulados; categorias e opções expõem `selected`/`checked`; o destino é somente leitura com rótulo que descreve o valor; a confirmação de cópia usa região viva, portanto é anunciada.
+- **Adaptação:** o modo de layout é decidido por comparação entre largura e altura (tela dividida incluída); não há largura fixa de tela; a grade em paisagem vira faixa rolável.
+
+### 14.3 O que a auditoria **não** cobriu
+
+Permanecem sem verificação, exatamente como em §12.2 e §13.2, e não podem ser declarados como atendidos:
+
+- §7 — execução em dispositivo ou emulador: TalkBack, contraste percebido, fontes ampliadas, densidades, telas pequenas e grandes, rotação, teclado numérico, gesto de deslizar, confirmação de cópia audível e preferências após encerrar o processo;
+- §8 — operação sem rede em aparelho;
+- §9 — build Android de produção, AAB e teste manual em emulador ou aparelho;
+- a cobertura dos glifos sobrescritos da notação científica pela fonte do Android (T-016);
+- a conferência do manifesto mesclado depois de um novo `prebuild` (P-017).
+
+Os itens de §9 que dependem de build seguem bloqueados por P-017.
