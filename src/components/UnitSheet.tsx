@@ -91,7 +91,14 @@ export function UnitSheet({
           <View {...panResponder.panHandlers} style={styles.header} testID="unit-sheet-handle">
             <View style={[styles.grabber, { backgroundColor: theme.colors.outlineVariant }]} />
             <View style={styles.headerRow}>
-              <Text variant="titleMedium" accessibilityRole="header">
+              <Text
+                variant="titleMedium"
+                accessibilityRole="header"
+                // Em React Native um Text não encolhe sozinho dentro de uma
+                // linha: sem flexShrink, um título longo com fonte ampliada
+                // empurraria o botão de fechar para fora da tela.
+                style={styles.headerTitle}
+              >
                 {strings.unitSheetTitle}
               </Text>
               <IconButton
@@ -173,6 +180,9 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingTop: 8,
     paddingBottom: 4,
+  },
+  headerTitle: {
+    flexShrink: 1,
   },
   headerRow: {
     flexDirection: 'row',

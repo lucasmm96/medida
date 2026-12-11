@@ -66,6 +66,14 @@ describe('bottom sheet de unidades (PRODUCT.md §5.4)', () => {
     expect(view.getByTestId('unit-option-celsius')).not.toBeSelected();
   });
 
+  it('deixa o título encolher para não empurrar o botão de fechar', async () => {
+    const { view } = await renderSheet();
+
+    // Com fonte ampliada, um título que não encolhe sairia da tela levando o
+    // botão de fechar junto (TESTING.md §7: sem corte ou sobreposição).
+    expect(view.getByRole('header')).toHaveStyle({ flexShrink: 1 });
+  });
+
   it('não oferece campo de pesquisa', async () => {
     const { view } = await renderSheet();
 
